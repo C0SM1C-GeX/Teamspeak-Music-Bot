@@ -1,0 +1,24 @@
+node_modules/
+dist/
+/data/
+*.db
+.env
+config.json
+cookies/
+.superpowers/
+.worktrees/
+/bin/
+scripts/navbar_bigger.png
+
+# Local editor / agent settings
+.claude/
+
+# Local scratch scripts
+test-integration.ts
+test-visible.ts
+
+# Development process notes
+docs/superpowers/
+
+# Logs
+*.log
