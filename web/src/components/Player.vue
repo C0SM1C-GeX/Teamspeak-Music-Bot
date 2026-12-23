@@ -1,13 +1,20 @@
 <template>
-  <div class="player-wrapper" v-if="currentSong">
+  <div v-if="currentSong" class="player-wrapper">
     <Queue :open="showQueue" @close="showQueue = false" />
 
-    <div class="player-bar frosted-glass">
-      <!-- Progress bar -->
+    <section class="player-bar" aria-label="播放控制">
       <div
-        class="progress-bar-container"
         ref="progressBarRef"
+        class="progress-bar-container"
+        role="slider"
+        tabindex="0"
+        aria-label="播放进度"
+        :aria-valuemin="0"
+        :aria-valuemax="Math.max(1, Math.round(currentSong.duration || 0))"
+        :aria-valuenow="Math.round(currentElapsed)"
+        :aria-valuetext="`${formatTime(currentElapsed)} / ${formatTime(currentSong.duration || 0)}`"
         @click="onProgressClick"
+        @keydown="onProgressKey"
         @mousemove="onProgressHover"
         @mouseleave="progressTooltipVisible = false"
       >
@@ -24,53 +31,74 @@
         </div>
       </div>
 
-      <div class="player-left" @click="toggleLyrics">
-        <CoverArt :url="currentSong.coverUrl" :size="40" />
-        <div class="song-info">
-          <div class="song-name" :title="currentSong.name">{{ currentSong.name }}</div>
-          <div class="song-artist">
+      <button type="button" class="player-left" aria-label="打开歌词与播放详情" @click="toggleLyrics">
+        <CoverArt :url="currentSong.coverUrl" :size="44" :radius="6" />
+        <span class="song-info">
+          <span class="song-name" :title="currentSong.name">{{ currentSong.name }}</span>
+          <span class="song-artist">
             <span v-if="showBotBadge" class="bot-badge">{{ activeBot?.name }}</span>
             <span class="artist-name" :title="currentSong.artist">{{ currentSong.artist }}</span>
-          </div>
-        </div>
-      </div>
+          </span>
+        </span>
+      </button>
 
       <div class="player-center">
-        <span class="time-display time-current">{{ formatTime(currentElapsed) }}</span>
-        <button class="control-btn" @click="store.prev()">
+        <span class="time-display time-current" aria-hidden="true">{{ formatTime(currentElapsed) }}</span>
+        <button type="button" class="control-btn" aria-label="上一首" @click="store.prev()">
           <Icon icon="mdi:skip-previous" />
         </button>
-        <button class="play-btn" @click="togglePlay">
+        <button
+          type="button"
+          class="play-btn"
+          :aria-label="store.isPlaying ? '暂停' : '播放'"
+          @click="togglePlay"
+        >
           <Icon :icon="store.isPlaying ? 'mdi:pause' : 'mdi:play'" />
         </button>
-        <button class="control-btn" @click="store.next()">
+        <button type="button" class="control-btn" aria-label="下一首" @click="store.next()">
           <Icon icon="mdi:skip-next" />
         </button>
-        <button class="control-btn mode-btn" @click="cycleMode" :title="modeLabel">
+        <button type="button" class="control-btn mode-btn" :title="modeLabel" :aria-label="`播放模式：${modeLabel}`" @click="cycleMode">
           <Icon :icon="modeIcon" />
           <span class="mode-label">{{ modeLabel }}</span>
         </button>
-        <span class="time-display time-total">{{ formatTime(currentSong?.duration ?? 0) }}</span>
+        <span class="time-display time-total" aria-hidden="true">{{ formatTime(currentSong?.duration ?? 0) }}</span>
       </div>
 
       <div class="player-right">
-        <Icon icon="mdi:volume-high" class="volume-icon" />
+        <Icon icon="mdi:volume-high" class="volume-icon" aria-hidden="true" />
         <input
           type="range"
           min="0"
           max="100"
           :value="activeBot?.volume ?? 75"
+          aria-label="音量"
           @change="onVolumeChange"
           class="volume-slider"
         />
-        <button class="control-btn" :class="{ active: showQueue }" @click="showQueue = !showQueue">
+        <button
+          type="button"
+          class="control-btn"
+          :class="{ active: showQueue }"
+          :aria-expanded="showQueue"
+          aria-label="播放队列"
+          title="播放队列"
+          @click="showQueue = !showQueue"
+        >
           <Icon icon="mdi:playlist-music" />
         </button>
-        <button class="control-btn lyrics-btn" :class="{ active: route.path === '/lyrics' }" @click="toggleLyrics">
-          <Icon icon="mdi:microphone" />
+        <button
+          type="button"
+          class="control-btn lyrics-btn"
+          :class="{ active: route.path === '/lyrics' }"
+          aria-label="歌词"
+          title="歌词"
+          @click="toggleLyrics"
+        >
+          <Icon icon="mdi:microphone-outline" />
         </button>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -93,7 +121,6 @@ const showBotBadge = computed(() => store.bots.length > 1);
 
 function toggleLyrics() {
   if (route.path === '/lyrics') {
-    // Go back if there's history, otherwise go home
     if (window.history.length > 1) {
       router.back();
     } else {
@@ -104,7 +131,6 @@ function toggleLyrics() {
   }
 }
 
-// Progress — use manual timer instead of relying on reactive getters
 const currentElapsed = ref(0);
 const progressPercent = ref(0);
 const progressTooltipVisible = ref(false);
@@ -121,14 +147,11 @@ function formatTime(seconds: number): string {
 }
 
 function updateProgress() {
-  // Use store.elapsed which interpolates from server ground truth
   currentElapsed.value = store.elapsed;
-
   const duration = currentSong.value?.duration ?? 0;
   progressPercent.value = duration > 0
     ? Math.min((currentElapsed.value / duration) * 100, 100)
     : 0;
-
   rafId = requestAnimationFrame(updateProgress);
 }
 
@@ -138,8 +161,20 @@ async function onProgressClick(e: MouseEvent) {
   const rect = bar.getBoundingClientRect();
   const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   const duration = currentSong.value?.duration ?? 0;
-  const seekTime = ratio * duration;
-  await store.seek(seekTime);
+  await store.seek(ratio * duration);
+}
+
+async function onProgressKey(e: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const duration = currentSong.value?.duration ?? 0;
+  if (duration <= 0) return;
+  let target = currentElapsed.value;
+  if (e.key === 'ArrowLeft') target -= 5;
+  if (e.key === 'ArrowRight') target += 5;
+  if (e.key === 'Home') target = 0;
+  if (e.key === 'End') target = duration;
+  await store.seek(Math.max(0, Math.min(duration, target)));
 }
 
 function onProgressHover(e: MouseEvent) {
@@ -202,60 +237,56 @@ function cycleMode() {
 <style lang="scss" scoped>
 .player-wrapper {
   position: fixed;
-  bottom: 0;
-  left: 0;
+  left: var(--nav-width);
   right: 0;
+  bottom: 0;
   z-index: 100;
-
-  @media (max-width: 768px) {
-    display: none;
-  }
 }
 
 .player-bar {
-  height: var(--player-height);
-  display: flex;
-  align-items: center;
-  padding: 0 24px;
-  border-top: 1px solid var(--border-color);
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(170px, 1fr);
+  align-items: center;
+  gap: 20px;
+  height: var(--player-height);
+  padding: 0 24px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .progress-bar-container {
   position: absolute;
-  top: -6px;
+  top: 0;
   left: 0;
   right: 0;
-  height: 12px;
-  cursor: pointer;
-  z-index: 101;
+  z-index: 2;
   display: flex;
   align-items: center;
-  padding: 0;
-
-  &:hover {
-    .progress-bar-bg { height: 4px; }
-    .progress-bar-thumb { opacity: 1; transform: scale(1); }
-  }
+  height: 14px;
+  padding: 0 8px;
+  cursor: pointer;
+  outline-offset: -2px;
 }
 
 .progress-bar-bg {
+  position: relative;
   width: 100%;
   height: 2px;
-  background: var(--border-color);
-  transition: height 0.15s ease;
-  position: relative;
-  border-radius: 1px;
+  border-radius: 2px;
+  background: var(--border-subtle);
+  transition: height var(--transition-fast);
+}
+
+.progress-bar-container:hover .progress-bar-bg,
+.progress-bar-container:focus-visible .progress-bar-bg {
+  height: 4px;
 }
 
 .progress-bar-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
   height: 100%;
-  background: var(--color-primary);
-  border-radius: 1px;
-  // No transition — updated via rAF for smooth movement
+  border-radius: inherit;
+  background: var(--live);
 }
 
 .progress-bar-thumb {
@@ -263,171 +294,195 @@ function cycleMode() {
   top: 50%;
   width: 10px;
   height: 10px;
-  background: var(--color-primary);
-  border-radius: 50%;
-  transform: scale(0);
-  opacity: 0;
-  transition: opacity 0.15s, transform 0.15s;
   margin-left: -5px;
-  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 4px rgba(209, 242, 106, 0.14);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--transition-fast);
+}
+
+.progress-bar-container:hover .progress-bar-thumb,
+.progress-bar-container:focus-visible .progress-bar-thumb {
+  opacity: 1;
 }
 
 .progress-tooltip {
   position: absolute;
-  top: -28px;
-  transform: translateX(-50%);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 2px 8px;
+  bottom: 16px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--bg-base);
+  color: var(--text-strong);
   font-size: 11px;
-  color: var(--text-secondary);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
   pointer-events: none;
 }
-
-.time-display {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-  min-width: 36px;
-}
-
-.time-current { text-align: right; }
-.time-total { text-align: left; }
 
 .player-left {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 240px;
-  text-decoration: none;
-  color: inherit;
-  cursor: pointer;
-  transition: opacity var(--transition-fast);
-  &:hover { opacity: 0.8; }
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+  border-radius: var(--radius-sm);
 }
 
 .song-info {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   flex: 1;
+  line-height: 1.4;
+}
+
+.song-name,
+.artist-name {
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .song-name {
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .song-artist {
-  font-size: 11px;
-  color: var(--text-secondary);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-}
-
-.artist-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  flex: 1;
+  color: var(--text-body);
+  font-size: 12px;
 }
 
 .bot-badge {
-  display: inline-block;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-semi);
-  padding: 0 5px;
-  background: var(--color-primary-15);
-  color: var(--color-primary);
-  border-radius: var(--radius-xs);
-  line-height: 16px;
-  white-space: nowrap;
   flex-shrink: 0;
+  max-width: 92px;
+  overflow: hidden;
+  padding: 1px 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-body);
+  font-size: 10px;
+  text-overflow: ellipsis;
 }
 
 .player-center {
-  flex: 1;
   display: flex;
-  justify-content: center;
   align-items: center;
-  gap: 20px;
+  justify-content: center;
+  gap: 4px;
+}
+
+.time-display {
+  min-width: 34px;
+  color: var(--text-body);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .control-btn {
-  font-size: 20px;
-  opacity: 0.7;
-  transition: opacity var(--transition-fast);
-  &:hover { opacity: 1; }
-  &.active { opacity: 1; color: var(--color-primary); }
-}
-
-.mode-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  font-size: 18px;
+  width: 38px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  color: var(--text-body);
+  font-size: 21px;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-.mode-label {
-  font-size: 11px;
-  font-weight: 500;
+.control-btn:hover {
+  background: var(--hover-bg);
+  color: var(--text-strong);
+}
+
+.control-btn.active {
+  background: var(--accent-tint);
+  color: var(--accent-soft);
 }
 
 .play-btn {
-  width: 32px;
-  height: 32px;
-  background: var(--color-primary);
-  border-radius: 50%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  color: white;
-  transition: transform var(--transition-fast);
-  &:hover { transform: scale(1.08); }
-  &:active { transform: scale(0.95); }
+  width: 40px;
+  height: 40px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--live);
+  color: var(--live-ink);
+  font-size: 24px;
+  box-shadow: 0 4px 16px rgba(209, 242, 106, 0.2);
+}
+
+.play-btn:hover {
+  background: var(--live-hover);
+}
+
+.mode-btn {
+  width: auto;
+  padding: 0 8px;
+  font-size: 19px;
+}
+
+.mode-label {
+  color: var(--text-body);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .player-right {
-  width: 240px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .volume-icon {
+  flex-shrink: 0;
+  color: var(--text-body);
   font-size: 18px;
-  opacity: 0.6;
 }
 
 .volume-slider {
-  width: 80px;
-  height: 3px;
-  appearance: none;
-  background: var(--border-color);
-  border-radius: 2px;
-  outline: none;
+  width: 86px;
+  height: 44px;
+  accent-color: var(--live);
+  cursor: pointer;
+}
 
-  &::-webkit-slider-thumb {
-    appearance: none;
-    width: 12px;
-    height: 12px;
-    background: var(--color-primary);
-    border-radius: 50%;
-    cursor: pointer;
+@media (max-width: 900px) {
+  .player-wrapper {
+    display: none;
   }
 }
 
-.lyrics-btn {
-  margin-left: 8px;
+@media (max-width: 1180px) and (min-width: 901px) {
+  .player-bar {
+    gap: 12px;
+    padding: 0 18px;
+  }
+
+  .mode-label,
+  .time-display {
+    display: none;
+  }
+
+  .volume-slider {
+    width: 64px;
+  }
 }
 </style>

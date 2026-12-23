@@ -62,7 +62,8 @@ function onImageError() {
   position: relative;
   flex-shrink: 0;
   overflow: hidden;
-  background: var(--bg-card);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
 }
 
 .cover-img {
@@ -80,28 +81,16 @@ function onImageError() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--hover-bg);
+  background: var(--bg-base);
 }
 
 .placeholder-icon {
   width: 40%;
   height: 40%;
-  color: var(--text-tertiary);
-  opacity: 0.4;
+  color: var(--text-muted);
 }
 
 .cover-shadow {
-  position: absolute;
-  top: 12px;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(16px);
-  opacity: 0.6;
-  transform: scale(0.92);
-  z-index: 0;
-  transition: opacity 0.3s ease;
+  display: none;
 }
 </style>

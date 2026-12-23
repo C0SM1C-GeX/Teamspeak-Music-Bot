@@ -1,5 +1,5 @@
 <template>
-  <div v-if="sources.length > 0" class="source-tabs">
+  <div v-if="sources.length > 0" class="source-tabs" role="group" aria-label="音乐来源">
     <template v-if="sources.length >= 2">
       <button
         v-for="src in sources"
@@ -7,6 +7,7 @@
         type="button"
         class="source-tab"
         :class="{ active: src === modelValue }"
+        :aria-pressed="src === modelValue"
         @click="$emit('update:modelValue', src)"
       >
         {{ LABELS[src] }}
@@ -39,56 +40,53 @@ defineEmits<{
 <style lang="scss" scoped>
 .source-tabs {
   display: inline-flex;
-  gap: 4px;
-  margin-left: 12px;
   align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
 }
 
 .source-tab {
-  padding: 4px 10px;
-  min-height: 28px;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: color var(--transition-fast), background var(--transition-fast);
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--hover-bg);
-  }
-
-  &.active {
-    color: var(--color-primary);
-    background: var(--color-primary-12);
-    font-weight: var(--fw-semi);
-  }
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 6px;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-// Single-source mode: not interactive, but tells the user which platform
-// they're looking at instead of leaving them guessing.
+.source-tab:hover {
+  color: var(--text-strong);
+}
+
+.source-tab.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .source-tab-label {
-  padding: 4px 10px;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-medium);
-  color: var(--text-tertiary);
-  background: var(--hover-bg);
-  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 12px;
+  color: var(--text-body);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-@media (max-width: 768px) {
-  .source-tabs {
-    margin-left: 8px;
-    gap: 2px;
+@media (max-width: 600px) {
+  .source-tab {
+    min-height: 44px;
+    padding: 0 14px;
   }
 
-  .source-tab {
-    padding: 6px 10px;
-    min-height: 36px; // larger touch target on mobile
-    font-size: var(--fs-xs);
+  .source-tab-label {
+    min-height: 44px;
   }
 }
 </style>

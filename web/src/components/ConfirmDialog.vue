@@ -1,0 +1,196 @@
+<template>
+  <Teleport to="body">
+    <div
+      v-if="open"
+      class="confirm-backdrop"
+      @click.self="$emit('cancel')"
+      @keydown="onKeydown"
+    >
+      <div
+        ref="panel"
+        class="confirm-panel"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-dialog-title"
+        :aria-describedby="message ? 'confirm-dialog-message' : undefined"
+        tabindex="-1"
+      >
+        <div class="confirm-mark" aria-hidden="true">
+          <Icon icon="mdi:alert-outline" />
+        </div>
+        <h2 id="confirm-dialog-title" class="confirm-title">{{ title }}</h2>
+        <p v-if="message" id="confirm-dialog-message" class="confirm-message">{{ message }}</p>
+        <div class="confirm-actions">
+          <button ref="cancelButton" type="button" class="confirm-btn is-quiet" @click="$emit('cancel')">
+            取消
+          </button>
+          <button type="button" class="confirm-btn is-strong" @click="$emit('confirm')">
+            {{ confirmLabel }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { Icon } from '@iconify/vue';
+
+const props = withDefaults(defineProps<{
+  open: boolean;
+  title: string;
+  message?: string;
+  confirmLabel?: string;
+}>(), {
+  message: '',
+  confirmLabel: '确认',
+});
+
+const emit = defineEmits<{
+  (event: 'cancel'): void;
+  (event: 'confirm'): void;
+}>();
+
+const panel = ref<HTMLElement | null>(null);
+const cancelButton = ref<HTMLButtonElement | null>(null);
+let previousFocus: HTMLElement | null = null;
+
+watch(() => props.open, async (isOpen) => {
+  if (isOpen) {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    await nextTick();
+    // Destructive prompts default to the safe choice.
+    cancelButton.value?.focus();
+  } else if (previousFocus) {
+    previousFocus.focus();
+    previousFocus = null;
+  }
+});
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (props.open) emit('cancel');
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const buttons = Array.from(panel.value?.querySelectorAll<HTMLElement>('button') ?? []);
+  if (buttons.length === 0) return;
+  const first = buttons[0];
+  const last = buttons[buttons.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !panel.value?.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+onBeforeUnmount(() => {
+  previousFocus = null;
+});
+</script>
+
+<style scoped>
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--bg-modal-scrim);
+}
+
+.confirm-panel {
+  width: min(440px, 100%);
+  padding: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-floating);
+  outline: none;
+}
+
+.confirm-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--danger-tint);
+  border-color: rgba(255, 141, 179, 0.38);
+  color: var(--danger-soft);
+  font-size: 22px;
+}
+
+.confirm-title {
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.confirm-message {
+  margin-top: 10px;
+  color: var(--text-body);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.confirm-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.confirm-btn.is-quiet {
+  color: var(--text-strong);
+  background: var(--bg-surface);
+}
+
+.confirm-btn.is-strong {
+  color: #ffffff;
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.confirm-btn.is-quiet:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.confirm-btn.is-strong:hover:not(:disabled) {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+}
+
+@media (max-width: 480px) {
+  .confirm-panel {
+    padding: 22px;
+  }
+
+  .confirm-actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm-btn {
+    width: 100%;
+  }
+}
+</style>

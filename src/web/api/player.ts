@@ -1,7 +1,6 @@
 import { Router } from "express";
 import type { BotManager } from "../../bot/manager.js";
 import type { BotDatabase } from "../../data/database.js";
-import type { MusicProvider } from "../../music/provider.js";
 import type { Logger } from "../../logger.js";
 import { parseCommand } from "../../bot/commands.js";
 
@@ -9,9 +8,6 @@ export function createPlayerRouter(
   botManager: BotManager,
   logger: Logger,
   database?: BotDatabase,
-  neteaseProvider?: MusicProvider,
-  qqProvider?: MusicProvider,
-  bilibiliProvider?: MusicProvider,
 ): Router {
   const router = Router();
 
@@ -27,9 +23,7 @@ export function createPlayerRouter(
 
   /** Map API platform string to the corresponding command flag. */
   const platformFlag = (platform: unknown): string => {
-    if (platform === "bilibili") return "-b";
     if (platform === "qq") return "-q";
-    if (platform === "youtube") return "-y";
     return "";
   };
 
@@ -231,12 +225,8 @@ export function createPlayerRouter(
     try {
       const bot = (req as any).bot;
       const { playlistId, platform } = req.body;
-      // Use the bot's own provider lookup — it already knows about youtube,
-      // which the router's constructor params did not.
       const provider = bot.getProviderFor(
-        platform === "bilibili" || platform === "qq" || platform === "youtube"
-          ? platform
-          : "netease"
+        platform === "qq" ? "qq" : "netease"
       );
 
       // Stop current playback
@@ -319,9 +309,7 @@ export function createPlayerRouter(
       const bot = (req as any).bot;
       const { albumId, platform } = req.body;
       const provider = bot.getProviderFor(
-        platform === "bilibili" || platform === "qq" || platform === "youtube"
-          ? platform
-          : "netease"
+        platform === "qq" ? "qq" : "netease"
       );
 
       // Stop current playback
@@ -485,9 +473,7 @@ export function createPlayerRouter(
       const bot = (req as any).bot;
       const { songId, platform } = req.body;
       const provider = bot.getProviderFor(
-        platform === "bilibili" || platform === "qq" || platform === "youtube"
-          ? platform
-          : "netease"
+        platform === "qq" ? "qq" : "netease"
       );
 
       const song = await provider.getSongDetail(songId);

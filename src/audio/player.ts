@@ -76,12 +76,7 @@ export function buildFfmpegArgs(url: string, seekSeconds: number): string[] {
   const args: string[] = [];
   const isHttp = /^https?:\/\//i.test(url);
 
-  if (isHttp && (url.includes("bilivideo") || url.includes("bilibili"))) {
-    args.push(
-      "-headers",
-      `Referer: https://www.bilibili.com\r\nUser-Agent: ${BROWSER_UA}\r\n`,
-    );
-  } else if (isHttp && (url.includes("music.126.net") || url.includes("music.163.com"))) {
+  if (isHttp && (url.includes("music.126.net") || url.includes("music.163.com"))) {
     args.push(
       "-headers",
       `Referer: https://music.163.com/\r\nUser-Agent: ${BROWSER_UA}\r\n`,
@@ -119,6 +114,12 @@ export class AudioPlayer extends EventEmitter {
   private state: PlayerState = "idle";
   private volume = 75;
   private pcmBuffer: Buffer = Buffer.alloc(0);
+  private pauseFrames = 0;
+  private resumeSilenceFrames = 0;
+  private transportGain = 1;
+  private transportRampRemaining = 0;
+  private transportRampStep = 0;
+  private transportRampTarget = 1;
   private logger: Logger;
   private frameLoopRunning = false;
   private nextFrameTime = 0;
@@ -138,6 +139,10 @@ export class AudioPlayer extends EventEmitter {
   private currentTempDir: string | null = null;
   private emptyFrameAttempts = 0;
   private static readonly MAX_EMPTY_ATTEMPTS = 250; // ~5秒的20ms帧循环（增加容错）
+  private static readonly PAUSE_FADE_OUT_FRAMES = 5;
+  private static readonly PAUSE_SILENCE_FRAMES = 4;
+  private static readonly RESUME_SILENCE_FRAMES = 3;
+  private static readonly RESUME_FADE_IN_FRAMES = 5;
   private currentSongDuration = 0; // 当前歌曲总时长（秒）
 
   constructor(logger: Logger) {
@@ -379,6 +384,12 @@ export class AudioPlayer extends EventEmitter {
     this.seekOffset = 0;
     this.framesPlayed = 0;
     this.healthyFrames = 0;
+    this.pauseFrames = 0;
+    this.resumeSilenceFrames = 0;
+    this.transportGain = 1;
+    this.transportRampRemaining = 0;
+    this.transportRampStep = 0;
+    this.transportRampTarget = 1;
   }
 
   private forceCleanup(proc: ChildProcess, pid: number): void {
@@ -422,8 +433,26 @@ export class AudioPlayer extends EventEmitter {
       // 这里的校验能防止旧的定时器回调处理新 Session 的逻辑 （
       if (loopSessionId !== this.sessionId || !this.frameLoopRunning) return;
 
-      if (this.state === "playing") this.sendNextFrame();
-      else if (this.state === "paused") this.nextFrameTime = performance.now();
+      if (this.state === "paused") {
+        if (this.pauseFrames > 0) {
+          this.pauseFrames--;
+          // Fade the music down first, then send explicit zero PCM frames so
+          // the receiver does not interpret an abrupt packet gap as loss and
+          // try to conceal the missing audio with the last loud frame.
+          if (this.pauseFrames >= AudioPlayer.PAUSE_SILENCE_FRAMES) {
+            this.sendNextFrame();
+          } else {
+            this.emitSilenceFrame();
+          }
+        } else {
+          this.nextFrameTime = performance.now();
+        }
+      } else if (this.state === "playing" && this.resumeSilenceFrames > 0) {
+        this.resumeSilenceFrames--;
+        this.emitSilenceFrame();
+      } else if (this.state === "playing") {
+        this.sendNextFrame();
+      }
 
       // 检测pcmBuffer不足PCM_FRAME_BYTES导致连续循环卡死：
       // 条件1: FFmpeg仍在运行但缓冲区不足一帧，且连续多次无法获取数据
@@ -433,7 +462,11 @@ export class AudioPlayer extends EventEmitter {
         ? (this.currentSongDuration - elapsed) <= 5 // 距离结尾不足5秒
         : true; // 未知时长时保守处理
       
-      if (this.ffmpeg !== null && this.pcmBuffer.length < PCM_FRAME_BYTES) {
+      if (
+        this.state === "playing" &&
+        this.ffmpeg !== null &&
+        this.pcmBuffer.length < PCM_FRAME_BYTES
+      ) {
         this.emptyFrameAttempts++;
         
         // 只有同时满足：达到空帧阈值 + 接近结尾，才判定为播放结束
@@ -447,20 +480,18 @@ export class AudioPlayer extends EventEmitter {
             remaining: Math.round(this.currentSongDuration - elapsed)
           }, "FFmpeg stopped outputting data near end, ending track");
           this.frameLoopRunning = false;
-          if (this.state !== "idle") {
-            this.state = "idle";
-            // 清理FFmpeg进程
-            if (this.ffmpeg) {
-              const procToKill = this.ffmpeg;
-              const pidToKill = procToKill.pid;
-              this.ffmpeg = null;
-              if (pidToKill) {
-                this.forceCleanup(procToKill, pidToKill);
-              }
+          this.state = "idle";
+          // 清理FFmpeg进程
+          if (this.ffmpeg) {
+            const procToKill = this.ffmpeg;
+            const pidToKill = procToKill.pid;
+            this.ffmpeg = null;
+            if (pidToKill) {
+              this.forceCleanup(procToKill, pidToKill);
             }
-            this.consecutiveFailures = 0;
-            this.emit("trackEnd");
           }
+          this.consecutiveFailures = 0;
+          this.emit("trackEnd");
           return;
         }
       } else {
@@ -468,14 +499,16 @@ export class AudioPlayer extends EventEmitter {
         this.emptyFrameAttempts = 0;
       }
 
-      if (!this.ffmpeg && this.pcmBuffer.length < PCM_FRAME_BYTES) {
+      if (
+        this.state === "playing" &&
+        !this.ffmpeg &&
+        this.pcmBuffer.length < PCM_FRAME_BYTES
+      ) {
         this.frameLoopRunning = false;
-        if (this.state !== "idle") {
-          this.state = "idle";
-          if (!this.spawnFailed) {
-            this.consecutiveFailures = 0;
-            this.emit("trackEnd");
-          }
+        this.state = "idle";
+        if (!this.spawnFailed) {
+          this.consecutiveFailures = 0;
+          this.emit("trackEnd");
         }
         return;
       }
@@ -509,14 +542,55 @@ export class AudioPlayer extends EventEmitter {
   }
 
   private applyVolume(pcm: Buffer): Buffer {
-    if (this.volume === 100) return Buffer.from(pcm);
-    const factor = (this.volume / 100) * 0.2;
+    const baseFactor = this.volume === 100 ? 1 : (this.volume / 100) * 0.2;
+    const startGain = this.transportGain;
+    const endGain = this.advanceTransportGain();
+    const startFactor = baseFactor * startGain;
+    const endFactor = baseFactor * endGain;
+    if (startFactor >= 1 && endFactor >= 1) return Buffer.from(pcm);
+
     const out = Buffer.alloc(pcm.length);
-    for (let i = 0; i < pcm.length; i += 2) {
+    const sampleCount = pcm.length / 2;
+    for (let i = 0, sampleIndex = 0; i < pcm.length; i += 2, sampleIndex++) {
+      const progress = sampleCount > 1 ? sampleIndex / (sampleCount - 1) : 0;
+      const factor = startFactor + (endFactor - startFactor) * progress;
       let sample = Math.round(pcm.readInt16LE(i) * factor);
       out.writeInt16LE(Math.max(-32768, Math.min(32767, sample)), i);
     }
     return out;
+  }
+
+  private emitSilenceFrame(): void {
+    try {
+      const opusFrame = this.encoder.encode(Buffer.alloc(PCM_FRAME_BYTES));
+      this.emit("frame", opusFrame);
+    } catch (err) {
+      this.emit("error", err as Error);
+    }
+  }
+
+  private beginTransportRamp(target: number, durationFrames: number): void {
+    const frames = Math.max(1, Math.floor(durationFrames));
+    this.transportRampTarget = target;
+    if (this.transportGain === target) {
+      this.transportRampRemaining = 0;
+      this.transportRampStep = 0;
+      return;
+    }
+    this.transportRampRemaining = frames;
+    this.transportRampStep = (target - this.transportGain) / frames;
+  }
+
+  /** Advances the envelope once per real audio frame and returns the end gain. */
+  private advanceTransportGain(): number {
+    if (this.transportRampRemaining <= 0) return this.transportGain;
+    this.transportGain += this.transportRampStep;
+    this.transportRampRemaining--;
+    if (this.transportRampRemaining === 0) {
+      this.transportGain = this.transportRampTarget;
+      this.transportRampStep = 0;
+    }
+    return this.transportGain;
   }
 
   getElapsed(): number { return this.seekOffset + (this.framesPlayed * FRAME_DURATION_MS) / 1000; }
@@ -525,8 +599,28 @@ export class AudioPlayer extends EventEmitter {
       this.play(this.currentUrl, seconds, this.currentSongDuration);
     }
   }
-  pause(): void { if (this.state === "playing") this.state = "paused"; }
-  resume(): void { if (this.state === "paused") { this.state = "playing"; this.nextFrameTime = performance.now(); } }
+  pause(): void {
+    if (this.state !== "playing") return;
+    this.pauseFrames =
+      AudioPlayer.PAUSE_FADE_OUT_FRAMES + AudioPlayer.PAUSE_SILENCE_FRAMES;
+    this.resumeSilenceFrames = 0;
+    this.beginTransportRamp(0, AudioPlayer.PAUSE_FADE_OUT_FRAMES);
+    this.state = "paused";
+  }
+
+  resume(): void {
+    if (this.state !== "paused") return;
+    const fadeOutIncomplete = this.transportGain > 0;
+    this.pauseFrames = 0;
+    // If playback resumes before the fade-out reaches zero, the receiver
+    // never saw a gap. Continue smoothly from the current gain instead of
+    // injecting zero PCM while the encoder still has audio energy.
+    this.resumeSilenceFrames = fadeOutIncomplete
+      ? 0
+      : AudioPlayer.RESUME_SILENCE_FRAMES;
+    this.beginTransportRamp(1, AudioPlayer.RESUME_FADE_IN_FRAMES);
+    this.state = "playing";
+  }
   resetFailures(): void { this.consecutiveFailures = 0; }
   setVolume(vol: number): void { this.volume = Math.max(0, Math.min(100, vol)); }
   getVolume(): number { return this.volume; }

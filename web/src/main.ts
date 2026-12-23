@@ -4,7 +4,6 @@ import App from './App.vue';
 import router from './router/index.js';
 import { installApiClient } from './api/http.js';
 import './styles/global.scss';
-import './styles/mobile.scss';
 
 installApiClient();
 

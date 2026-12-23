@@ -10,6 +10,7 @@ import type {
   AuthStatus,
   Album,
 } from "./provider.js";
+import { normalizeCookie } from "./cookie-normalize.js";
 
 export function parseLyrics(lrc: string, tlyric?: string): LyricLine[] {
   if (!lrc) return [];
@@ -68,6 +69,51 @@ export function mapNeteaseAlbums(raw: any[] | null | undefined): Album[] {
   }));
 }
 
+export function mapNeteaseSongs(raw: any[] | null | undefined): Song[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s: any) => ({
+    id: String(s.id),
+    name: s.name ?? "",
+    artist: (s.ar ?? s.artists ?? []).map((a: any) => a.name).join(" / "),
+    album: s.al?.name ?? s.album?.name ?? "",
+    duration: Math.round((s.dt ?? s.duration ?? 0) / 1000),
+    coverUrl: s.al?.picUrl ?? s.album?.picUrl ?? "",
+    platform: "netease",
+  }));
+}
+
+/** Match the user agent to the device profile in the login cookie. */
+export function getPlaybackUserAgent(cookie: string): string {
+  let decoded = cookie ?? "";
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // Keep the raw cookie when it is not valid percent-encoding.
+  }
+  let os = "";
+  for (const match of decoded.matchAll(/(?:^|;)\s*os\s*=\s*([^;=]*)(?=;|$)/g)) {
+    os = match[1].trim().toLowerCase();
+  }
+  if (os.includes("android")) {
+    return "NeteaseMusic/9.1.65.240927161425(9001065);Dalvik/2.1.0 (Linux; U; Android 14; 23013RK75C Build/UKQ1.230804.001)";
+  }
+  if (os.includes("iphone")) {
+    return "NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)";
+  }
+  if (os.includes("linux")) {
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36";
+  }
+  return "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/3.0.18.203152";
+}
+
+function neteaseFallbackLevels(level: string): string[] {
+  const index = NETEASE_QUALITY_LEVELS.findIndex((item) => item.value === level);
+  if (index <= 0) return [];
+  return NETEASE_QUALITY_LEVELS.slice(0, index)
+    .map((item) => item.value)
+    .reverse();
+}
+
 // NetEase quality levels: standard(128k) higher(192k) exhigh(320k) lossless(flac) hires(hi-res) jyeffect jymaster
 export const NETEASE_QUALITY_LEVELS = [
   { value: "standard", label: "标准 (128kbps)", bitrate: 128 },
@@ -99,6 +145,10 @@ export class NeteaseProvider implements MusicProvider {
     return this.quality;
   }
 
+  getFallbackQualities(): string[] {
+    return neteaseFallbackLevels(this.quality);
+  }
+
   private get cookieParams(): Record<string, string> {
     return this.cookie ? { cookie: this.cookie } : {};
   }
@@ -121,17 +171,7 @@ export class NeteaseProvider implements MusicProvider {
       }),
     ]);
 
-    const songs: Song[] = (songRes.data?.result?.songs ?? []).map(
-      (s: any) => ({
-        id: String(s.id),
-        name: s.name,
-        artist: (s.ar ?? []).map((a: any) => a.name).join(" / "),
-        album: s.al?.name ?? "",
-        duration: Math.round((s.dt ?? 0) / 1000),
-        coverUrl: s.al?.picUrl ?? "",
-        platform: "netease",
-      })
-    );
+    const songs = mapNeteaseSongs(songRes.data?.result?.songs);
 
     const playlists: Playlist[] = (
       playlistRes.data?.result?.playlists ?? []
@@ -150,10 +190,19 @@ export class NeteaseProvider implements MusicProvider {
 
   async getSongUrl(songId: string, quality?: string): Promise<string | null> {
     const level = quality ?? this.quality;
-    const res = await this.api.get("/song/url/v1", {
-      params: { id: songId, level, ...this.cookieParams },
-    });
-    return res.data?.data?.[0]?.url ?? null;
+    for (const candidate of [level, ...neteaseFallbackLevels(level)]) {
+      const res = await this.api.get("/song/url/v1", {
+        params: {
+          id: songId,
+          level: candidate,
+          ua: getPlaybackUserAgent(this.cookie),
+          ...this.cookieParams,
+        },
+      });
+      const url = res.data?.data?.[0]?.url;
+      if (typeof url === "string" && url) return url;
+    }
+    throw new Error(`网易云音乐未返回播放地址（${level}）`);
   }
 
   async getSongDetail(songId: string): Promise<Song | null> {
@@ -162,30 +211,41 @@ export class NeteaseProvider implements MusicProvider {
     });
     const s = res.data?.songs?.[0];
     if (!s) return null;
-    return {
-      id: String(s.id),
-      name: s.name,
-      artist: (s.ar ?? []).map((a: any) => a.name).join(" / "),
-      album: s.al?.name ?? "",
-      duration: Math.round((s.dt ?? 0) / 1000),
-      coverUrl: s.al?.picUrl ?? "",
-      platform: "netease",
-    };
+    return mapNeteaseSongs([s])[0] ?? null;
   }
 
   async getPlaylistSongs(playlistId: string): Promise<Song[]> {
-    const res = await this.api.get("/playlist/track/all", {
+    const res = await this.api.get("/playlist/detail", {
       params: { id: playlistId, ...this.cookieParams },
     });
-    return (res.data?.songs ?? []).map((s: any) => ({
-      id: String(s.id),
-      name: s.name,
-      artist: (s.ar ?? []).map((a: any) => a.name).join(" / "),
-      album: s.al?.name ?? "",
-      duration: Math.round((s.dt ?? 0) / 1000),
-      coverUrl: s.al?.picUrl ?? "",
-      platform: "netease",
-    }));
+    const trackIds = res.data?.playlist?.trackIds;
+    if (!Array.isArray(trackIds)) {
+      throw new Error("网易云返回的歌单曲目列表无效");
+    }
+    const ids = trackIds.flatMap((track: any) => {
+      const id = String(track?.id ?? track ?? "");
+      return id && id !== "undefined" && id !== "null" ? [id] : [];
+    });
+    const songs: Song[] = [];
+    const CHUNK = 1000;
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const batch = ids.slice(i, i + CHUNK);
+      const detailRes = await this.api.post(
+        "/song/detail",
+        { ids: batch.join(","), crypto: "eapi", ...this.cookieParams },
+        { headers: { "x-apicache-bypass": "1" } }
+      );
+      const rawSongs = detailRes.data?.songs;
+      if (!Array.isArray(rawSongs)) {
+        throw new Error("网易云返回的歌曲详情无效");
+      }
+      const byId = new Map(mapNeteaseSongs(rawSongs).map((song) => [song.id, song]));
+      for (const id of batch) {
+        const song = byId.get(id);
+        if (song) songs.push(song);
+      }
+    }
+    return songs;
   }
 
   async getRecommendPlaylists(): Promise<Playlist[]> {
@@ -205,15 +265,7 @@ export class NeteaseProvider implements MusicProvider {
     const res = await this.api.get("/album", {
       params: { id: albumId, ...this.cookieParams },
     });
-    return (res.data?.songs ?? []).map((s: any) => ({
-      id: String(s.id),
-      name: s.name,
-      artist: (s.ar ?? []).map((a: any) => a.name).join(" / "),
-      album: s.al?.name ?? "",
-      duration: Math.round((s.dt ?? 0) / 1000),
-      coverUrl: s.al?.picUrl ?? "",
-      platform: "netease",
-    }));
+    return mapNeteaseSongs(res.data?.songs);
   }
 
   async getLyrics(songId: string): Promise<LyricLine[]> {
@@ -255,7 +307,7 @@ export class NeteaseProvider implements MusicProvider {
         return "scanned";
       case 803:
         if (res.data?.cookie) {
-          this.cookie = res.data.cookie;
+          this.cookie = normalizeCookie(res.data.cookie);
         }
         return "confirmed";
       default:
@@ -275,13 +327,13 @@ export class NeteaseProvider implements MusicProvider {
       params: { phone, captcha: code },
     });
     if (res.data?.cookie) {
-      this.cookie = res.data.cookie;
+      this.cookie = normalizeCookie(res.data.cookie);
     }
     return res.data?.code === 200;
   }
 
   setCookie(cookie: string): void {
-    this.cookie = cookie;
+    this.cookie = normalizeCookie(cookie);
   }
 
   getCookie(): string {
@@ -312,30 +364,14 @@ export class NeteaseProvider implements MusicProvider {
     const res = await this.api.get("/personal_fm", {
       params: { ...this.cookieParams },
     });
-    return (res.data?.data ?? []).map((s: any) => ({
-      id: String(s.id),
-      name: s.name,
-      artist: (s.artists ?? []).map((a: any) => a.name).join(" / "),
-      album: s.album?.name ?? "",
-      duration: Math.round((s.duration ?? 0) / 1000),
-      coverUrl: s.album?.picUrl ?? "",
-      platform: "netease",
-    }));
+    return mapNeteaseSongs(res.data?.data);
   }
 
   async getDailyRecommendSongs(): Promise<Song[]> {
     const res = await this.api.get("/recommend/songs", {
       params: { ...this.cookieParams },
     });
-    return (res.data?.data?.dailySongs ?? []).map((s: any) => ({
-      id: String(s.id),
-      name: s.name,
-      artist: (s.ar ?? []).map((a: any) => a.name).join(" / "),
-      album: s.al?.name ?? "",
-      duration: Math.round((s.dt ?? 0) / 1000),
-      coverUrl: s.al?.picUrl ?? "",
-      platform: "netease",
-    }));
+    return mapNeteaseSongs(res.data?.data?.dailySongs);
   }
 
   async getPlaylistDetail(playlistId: string): Promise<PlaylistDetail | null> {

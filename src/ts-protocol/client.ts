@@ -20,6 +20,7 @@ import {
   type ServerProtocol,
 } from "./protocol-detect.js";
 import { TS6HttpQuery } from "./http-query.js";
+import { assertValidTeamSpeakNickname } from "./nickname.js";
 
 export { CODEC_OPUS_MUSIC } from "./voice.js";
 export type { ServerProtocol } from "./protocol-detect.js";
@@ -92,6 +93,11 @@ export class TS3Client extends EventEmitter {
   }
 
   async connect(): Promise<void> {
+    // Fail fast for nicknames the server will reject with error 1541. The
+    // underlying library does not reject waitConnected() for that error, so
+    // without this check the attempt would sit in a handshake until timeout.
+    assertValidTeamSpeakNickname(this.options.nickname);
+
     // Clean up any existing connection before creating a new one
     if (this.client) {
       this.logger.info("Cleaning up previous connection before reconnecting");

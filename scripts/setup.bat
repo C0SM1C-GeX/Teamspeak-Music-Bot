@@ -5,15 +5,17 @@ title TSMusicBot Setup
 
 :: ============================================================
 ::  TSMusicBot Setup Script (Windows)
+::  - Auto-install a compatible Node.js when missing or outdated
 ::  - Auto-detect China network, switch to npmmirror
 ::  - Download native binaries from CDN (避开 GitHub)
 ::  - 自动修复 PowerShell 环境变量
 :: ============================================================
 
-set "SCRIPT_VERSION=2.1"
+set "SCRIPT_VERSION=2.2"
 set "MIN_NODE_MAJOR=20"
 set "LOG_FILE=%~dp0..\setup.log"
 set "FAILED=0"
+set "NODE_INSTALL_DIR=%LOCALAPPDATA%\Programs\TSMusicBot\nodejs"
 
 :: Resolve project root (one level up from scripts/)
 cd /d "%~dp0.." || (
@@ -46,29 +48,53 @@ echo.
 call :step "1/7" "Checking Node.js"
 
 where node >nul 2>&1
-if not errorlevel 1 goto :check_node_version
+set "NODE_VER="
+set "NODE_MAJOR=0"
+set "NODE_OK=0"
 
-call :error "Node.js not found in PATH."
+if errorlevel 1 (
+    call :log "Node.js not found in PATH"
+) else (
+    call :detect_node
+    if !NODE_MAJOR! GEQ %MIN_NODE_MAJOR% set "NODE_OK=1"
+    if "!NODE_OK!"=="1" (
+        call :log "Node.js version: !NODE_VER!"
+        echo [OK] Node.js found: !NODE_VER!
+    ) else (
+        call :log "Node.js !NODE_VER! is older than required %MIN_NODE_MAJOR%+"
+        echo [WARN] Node.js !NODE_VER! is older than required %MIN_NODE_MAJOR%+.
+    )
+)
+
+if "!NODE_OK!"=="1" goto :node_ready
+
+echo [INFO] Installing compatible Node.js automatically...
 echo.
-echo Please install Node.js %MIN_NODE_MAJOR% LTS or newer from:
-echo   https://nodejs.org/  (official)
-echo   https://nodejs.cn/   (China mirror, recommended)
-echo.
-pause
-exit /b 1
-
-:check_node_version
-for /f "delims=" %%v in ('node --version 2^>nul') do set "NODE_VER=%%v"
-for /f "tokens=1 delims=v." %%a in ("%NODE_VER%") do set "NODE_MAJOR=%%a"
-
-call :log "Node.js version: %NODE_VER%"
-echo [OK] Node.js found: %NODE_VER%
-
-if %NODE_MAJOR% LSS %MIN_NODE_MAJOR% (
-    call :error "Node.js version too old. Need %MIN_NODE_MAJOR%+, found %NODE_VER%."
+call :install_node
+if errorlevel 1 (
+    call :error "Node.js auto-install failed. See %LOG_FILE% for details."
+    echo.
+    echo Please install Node.js %MIN_NODE_MAJOR% LTS or newer from:
+    echo   https://nodejs.org/  ^(official^)
+    echo   https://nodejs.cn/   ^(China mirror, recommended^)
+    echo Then reopen the terminal and run scripts\setup.bat again.
     pause
     exit /b 1
 )
+
+set "NODE_VER="
+set "NODE_MAJOR=0"
+call :detect_node
+if !NODE_MAJOR! LSS %MIN_NODE_MAJOR% (
+    call :error "Node.js installer finished, but a compatible node was not found in PATH."
+    echo Detected version: !NODE_VER!
+    pause
+    exit /b 1
+)
+call :log "Node.js version after auto-install: !NODE_VER!"
+echo [OK] Node.js ready: !NODE_VER!
+
+:node_ready
 echo.
 
 :: ============================================================
@@ -292,3 +318,30 @@ goto :eof
 echo [%time%] %~1 >> "%LOG_FILE%"
 goto :eof
 
+:detect_node
+for /f "delims=" %%v in ('node --version 2^>nul') do set "NODE_VER=%%v"
+if defined NODE_VER for /f "tokens=1 delims=v." %%a in ("!NODE_VER!") do set "NODE_MAJOR=%%a"
+goto :eof
+
+:install_node
+if not exist "%~dp0install-node.ps1" (
+    call :error "Missing installer: %~dp0install-node.ps1"
+    exit /b 1
+)
+
+set "NODE_BOOTSTRAP=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%NODE_BOOTSTRAP%" (
+    call :error "Windows PowerShell was not found: %NODE_BOOTSTRAP%"
+    exit /b 1
+)
+
+call :log "Auto-installing Node.js into %NODE_INSTALL_DIR%"
+echo [INFO] Node.js will be downloaded to:
+echo        %NODE_INSTALL_DIR%
+
+"%NODE_BOOTSTRAP%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-node.ps1" -MinMajor %MIN_NODE_MAJOR% -InstallDir "%NODE_INSTALL_DIR%" -PersistPath -LogPath "%LOG_FILE%"
+if errorlevel 1 exit /b 1
+
+:: Make the freshly installed runtime available to the remaining setup steps.
+set "PATH=!NODE_INSTALL_DIR!;!PATH!"
+exit /b 0

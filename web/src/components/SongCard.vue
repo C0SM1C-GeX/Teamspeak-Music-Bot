@@ -1,176 +1,248 @@
 <template>
-  <div class="song-card" :class="{ active }" @dblclick="$emit('play')">
-    <div class="song-index">{{ index }}</div>
-    <CoverArt :url="song.coverUrl" :size="36" :radius="6" />
+  <div ref="rootEl" class="song-card" :class="{ active, 'more-open': moreOpen }" @dblclick="$emit('play')">
+    <div class="song-index" aria-hidden="true">
+      <Icon v-if="active" icon="mdi:volume-high" />
+      <template v-else>{{ index }}</template>
+    </div>
+    <CoverArt :url="song.coverUrl" :size="44" :radius="8" class="song-cover" />
     <div class="song-info">
       <div class="song-name-row">
-        <span class="song-name">{{ song.name }}</span>
-        <span
-          class="platform-badge"
-          :class="song.platform === 'bilibili' ? 'badge-bilibili' : song.platform === 'qq' ? 'badge-qq' : song.platform === 'youtube' ? 'badge-youtube' : 'badge-netease'"
-        >{{ song.platform === 'bilibili' ? 'B站' : song.platform === 'qq' ? 'QQ' : song.platform === 'youtube' ? 'YouTube' : '网易云' }}</span>
+        <span class="song-name" :title="song.name">{{ song.name }}</span>
+        <span class="platform-badge">{{ song.platform === 'qq' ? 'QQ' : '网易云' }}</span>
       </div>
-      <div class="song-artist">{{ song.artist }}</div>
+      <div class="song-sub">
+        <span class="song-artist">{{ song.artist }}</span>
+        <span class="song-duration-inline">{{ formatDuration(song.duration) }}</span>
+      </div>
     </div>
-    <div class="song-album">{{ song.album }}</div>
+    <div class="song-album" :title="song.album">{{ song.album }}</div>
     <div class="song-duration">{{ formatDuration(song.duration) }}</div>
     <div class="song-actions">
-      <button class="action-btn" @click.stop="$emit('play')" title="播放">
+      <button type="button" class="action-btn" :aria-label="`播放 ${song.name}`" title="播放" @click.stop="$emit('play')">
         <Icon icon="mdi:play" />
       </button>
-      <button class="action-btn" @click.stop="$emit('playNext')" title="下一首播放">
+      <button type="button" class="action-btn action-more-desktop" :aria-label="`下一首播放 ${song.name}`" title="下一首播放" @click.stop="$emit('playNext')">
         <Icon icon="mdi:playlist-play" />
       </button>
-      <button class="action-btn" @click.stop="$emit('add')" title="添加到队列">
+      <button type="button" class="action-btn action-more-desktop" :aria-label="`将 ${song.name} 添加到队列`" title="添加到队列" @click.stop="$emit('add')">
         <Icon icon="mdi:playlist-plus" />
+      </button>
+      <button
+        type="button"
+        class="action-btn more-trigger"
+        :aria-label="`${song.name} 的更多操作`"
+        aria-haspopup="menu"
+        :aria-expanded="moreOpen"
+        title="更多操作"
+        @click.stop="moreOpen = !moreOpen"
+      >
+        <Icon icon="mdi:dots-horizontal" />
+      </button>
+    </div>
+    <div v-if="moreOpen" class="more-menu" role="menu" :aria-label="`${song.name} 的更多操作`" @click.stop>
+      <button type="button" role="menuitem" class="more-item" @click="emitAndClose('playNext')">
+        <Icon icon="mdi:playlist-play" /> 下一首播放
+      </button>
+      <button type="button" role="menuitem" class="more-item" @click="emitAndClose('add')">
+        <Icon icon="mdi:playlist-plus" /> 添加到队列
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref, onBeforeUnmount, onMounted } from 'vue';
 import { Icon } from '@iconify/vue';
 import CoverArt from './CoverArt.vue';
 import { Song } from '../stores/player.js';
 
-defineProps<{
+const props = defineProps<{
   song: Song;
   index: number;
   active?: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   play: [];
   playNext: [];
   add: [];
 }>();
 
+const moreOpen = ref(false);
+const rootEl = ref<HTMLElement | null>(null);
+
+function emitAndClose(event: 'playNext' | 'add') {
+  moreOpen.value = false;
+  if (event === 'add') emit('add');
+  else emit('playNext');
+}
+
+function closeOnOutside(event: PointerEvent) {
+  if (!moreOpen.value) return;
+  if (rootEl.value && !rootEl.value.contains(event.target as Node)) moreOpen.value = false;
+}
+
+onMounted(() => {
+  if (typeof document !== 'undefined') document.addEventListener('pointerdown', closeOnOutside);
+});
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') document.removeEventListener('pointerdown', closeOnOutside);
+});
+
 function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
+  const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  const m = Math.floor(safe / 60);
+  const s = Math.floor(safe % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 </script>
 
 <style lang="scss" scoped>
 .song-card {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px 44px minmax(120px, 1.5fr) minmax(100px, 1fr) 48px 124px;
   align-items: center;
   gap: 12px;
+  min-height: 62px;
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  background: var(--bg-surface);
   transition: background var(--transition-fast);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--hover-bg);
-    .song-actions { opacity: 1; }
-  }
-
-  &.active {
-    background: var(--color-primary-10);
-  }
+  border-bottom: 1px solid var(--border-subtle);
 }
+.song-card:last-child { border-bottom: 0; }
+
+.song-card:hover,
+.song-card:focus-within,
+.song-card.more-open {
+  background: var(--bg-elevated);
+  .song-name { color: var(--text-strong); }
+  .song-actions { color: var(--text-strong); }
+}
+
+.song-card.active {
+  background: var(--live-tint);
+  box-shadow: inset 2px 0 0 var(--live);
+}
+.song-card.active .song-name { color: var(--text-strong); font-weight: 600; }
 
 .song-index {
-  width: 24px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-tertiary);
-}
-
-.song-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.song-name-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  justify-content: center;
+  color: var(--text-body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
+.song-index :deep(svg) { color: var(--live); font-size: 17px; }
+.song-cover { display: block; }
 
+.song-info { min-width: 0; }
+.song-name-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .song-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-body);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .platform-badge {
   flex-shrink: 0;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-semi);
-  padding: 1px 5px;
-  border-radius: var(--radius-xs);
-  line-height: 1.4;
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-body);
+  font-size: 10px;
+  line-height: 1.5;
 }
-
-.badge-netease {
-  background: var(--brand-netease-15);
-  color: var(--brand-netease);
-}
-
-.badge-qq {
-  background: var(--brand-qq-15);
-  color: var(--brand-qq);
-}
-
-.badge-bilibili {
-  background: var(--brand-bilibili-15);
-  color: var(--brand-bilibili);
-}
-
-.badge-youtube {
-  background: var(--brand-youtube-12);
-  color: var(--brand-youtube);
-}
-
-.song-artist {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.song-album {
-  width: 160px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.song-duration {
-  width: 48px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  text-align: right;
-}
+.song-sub { display: flex; align-items: center; min-width: 0; margin-top: 4px; }
+.song-artist { overflow: hidden; color: var(--text-body); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.song-duration-inline { display: none; }
+.song-album, .song-duration { overflow: hidden; color: var(--text-body); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.song-duration { text-align: right; font-variant-numeric: tabular-nums; }
 
 .song-actions {
   display: flex;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
+  justify-content: flex-end;
+  gap: 2px;
+  color: var(--text-body);
 }
-
-// Touch devices have no :hover, so the parent-hover-reveals-actions
-// pattern leaves all action buttons invisible. Always show on coarse-
-// pointer (touch) inputs — this is also where bigger tap targets matter.
-@media (pointer: coarse) {
-  .song-actions {
-    opacity: 1;
-  }
-}
-
 .action-btn {
-  font-size: 18px;
-  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 44px;
   border-radius: var(--radius-sm);
-  opacity: 0.7;
-  transition: opacity var(--transition-fast);
-  &:hover { opacity: 1; }
+  color: inherit;
+  font-size: 19px;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+.action-btn:hover { background: var(--hover-bg); color: var(--text-strong); }
+.more-trigger, .more-menu { display: none; }
+
+@media (max-width: 900px) {
+  .song-card { grid-template-columns: 26px 44px minmax(120px, 1.5fr) 48px 124px; }
+  .song-card .song-album { display: none; }
+}
+
+@media (max-width: 640px) {
+  .song-card {
+    grid-template-columns: 40px minmax(0, 1fr) 44px 44px;
+    gap: 10px;
+    min-height: 62px;
+    padding: 8px 8px 8px 10px;
+  }
+  .song-index, .song-album, .song-duration { display: none; }
+  .song-cover { width: 40px !important; height: 40px !important; }
+  .song-duration-inline {
+    display: inline;
+    flex-shrink: 0;
+    margin-left: 8px;
+    color: var(--text-body);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .song-duration-inline::before { content: '·'; margin-right: 8px; }
+  .song-artist { min-width: 0; }
+  .platform-badge, .action-more-desktop { display: none; }
+  .song-actions { display: contents; }
+  .song-actions .action-btn:first-child { grid-column: 3; grid-row: 1; }
+  .more-trigger {
+    display: inline-flex;
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .more-menu {
+    position: absolute;
+    top: calc(100% - 2px);
+    right: 8px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    min-width: 190px;
+    padding: 5px;
+    border: 1px solid var(--text-muted);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-floating);
+  }
+  .more-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 5px;
+    color: var(--text-strong);
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .more-item:hover { background: var(--accent-tint); }
+  .more-item :deep(svg) { font-size: 19px; }
 }
 </style>

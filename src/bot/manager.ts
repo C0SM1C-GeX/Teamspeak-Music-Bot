@@ -5,13 +5,17 @@ import {
   type BotInstanceOptions,
 } from "./instance.js";
 import type { MusicProvider } from "../music/provider.js";
-import { YouTubeProvider } from "../music/youtube.js";
 import type { BotDatabase } from "../data/database.js";
 import type { BotConfig } from "../data/config.js";
 import type { Logger } from "../logger.js";
 
 import type { ServerProtocol } from "../ts-protocol/client.js";
 import type { AvatarStore } from "../data/avatars.js";
+import {
+  assertValidTeamSpeakNickname,
+  getTeamSpeakNicknameError,
+  TeamSpeakNicknameError,
+} from "../ts-protocol/nickname.js";
 
 /**
  * Run bot.connect() with a hard deadline. If the handshake hangs (e.g. the
@@ -70,8 +74,6 @@ export class BotManager extends EventEmitter {
   private bots = new Map<string, BotInstance>();
   private neteaseProvider: MusicProvider;
   private qqProvider: MusicProvider;
-  private bilibiliProvider: MusicProvider;
-  private youtubeProvider: MusicProvider;
   private database: BotDatabase;
   private config: BotConfig;
   private logger: Logger;
@@ -80,7 +82,6 @@ export class BotManager extends EventEmitter {
   constructor(
     neteaseProvider: MusicProvider,
     qqProvider: MusicProvider,
-    bilibiliProvider: MusicProvider,
     database: BotDatabase,
     config: BotConfig,
     logger: Logger,
@@ -89,8 +90,6 @@ export class BotManager extends EventEmitter {
     super();
     this.neteaseProvider = neteaseProvider;
     this.qqProvider = qqProvider;
-    this.bilibiliProvider = bilibiliProvider;
-    this.youtubeProvider = new YouTubeProvider();
     this.database = database;
     this.config = config;
     this.logger = logger;
@@ -98,6 +97,7 @@ export class BotManager extends EventEmitter {
   }
 
   async createBot(params: CreateBotParams): Promise<BotInstance> {
+    assertValidTeamSpeakNickname(params.nickname);
     const id = crypto.randomUUID();
 
     const bot = new BotInstance({
@@ -116,8 +116,6 @@ export class BotManager extends EventEmitter {
       },
       neteaseProvider: this.neteaseProvider,
       qqProvider: this.qqProvider,
-      bilibiliProvider: this.bilibiliProvider,
-      youtubeProvider: this.youtubeProvider,
       database: this.database,
       config: this.config,
       logger: this.logger,
@@ -157,6 +155,9 @@ export class BotManager extends EventEmitter {
   }
 
   updateBot(id: string, params: Partial<CreateBotParams>): void {
+    if (params.nickname !== undefined) {
+      assertValidTeamSpeakNickname(params.nickname);
+    }
     const instances = this.database.getBotInstances();
     const existing = instances.find((i) => i.id === id);
     if (!existing) throw new Error(`Bot ${id} not found`);
@@ -197,6 +198,21 @@ export class BotManager extends EventEmitter {
     const oldBot = this.bots.get(id);
     if (!oldBot) throw new Error(`Bot ${id} not found`);
 
+    // Validate before tearing down the existing instance or hitting the
+    // network: TS rejects short nicknames with error 1541 and the client
+    // library leaves waitConnected() pending, which used to surface only as
+    // an opaque 15 second timeout. Older saved bots may still have such a
+    // nickname, so check at start time as well as at save time.
+    const savedConfig = this.database.getBotInstances().find((i) => i.id === id);
+    if (savedConfig) {
+      const nicknameError = getTeamSpeakNicknameError(savedConfig.nickname);
+      if (nicknameError) {
+        throw new TeamSpeakNicknameError(
+          `${nicknameError}。请先在“编辑机器人”中修改昵称后再启动。`
+        );
+      }
+    }
+
     // Always tear down the outgoing instance before creating a replacement.
     // Covers three cases:
     //   1. oldBot is fully connected (manual restart)
@@ -210,7 +226,7 @@ export class BotManager extends EventEmitter {
     oldBot.disconnect();
 
     // Reload config from database so updated settings (channel, nickname, etc.) take effect
-    const saved = this.database.getBotInstances().find((i) => i.id === id);
+    const saved = savedConfig;
     if (saved) {
       const proto = saved.serverProtocol as "ts3" | "ts6" | "" | undefined;
       const bot = new BotInstance({
@@ -233,8 +249,6 @@ export class BotManager extends EventEmitter {
         },
         neteaseProvider: this.neteaseProvider,
         qqProvider: this.qqProvider,
-        bilibiliProvider: this.bilibiliProvider,
-        youtubeProvider: this.youtubeProvider,
         database: this.database,
         config: this.config,
         logger: this.logger,
@@ -243,7 +257,7 @@ export class BotManager extends EventEmitter {
       this.bots.set(id, bot);
       this.emit("botInstance", bot);
       await connectWithTimeout(bot, 15_000, this.logger);
-      // Mark as autoStart so it reconnects on Docker restart, and persist identity
+      // Mark as autoStart so it reconnects after a restart, and persist identity
       this.database.saveBotInstance({ ...saved, autoStart: true });
       this.persistBotIdentity(saved, bot);
     } else {
@@ -256,7 +270,7 @@ export class BotManager extends EventEmitter {
     if (!bot) throw new Error(`Bot ${id} not found`);
     bot.disconnect();
 
-    // Mark as not autoStart so it stays stopped on Docker restart
+    // Mark as not autoStart so it stays stopped after a restart
     const saved = this.database.getBotInstances().find((i) => i.id === id);
     if (saved) {
       this.database.saveBotInstance({ ...saved, autoStart: false });
@@ -284,8 +298,6 @@ export class BotManager extends EventEmitter {
         },
         neteaseProvider: this.neteaseProvider,
         qqProvider: this.qqProvider,
-        bilibiliProvider: this.bilibiliProvider,
-        youtubeProvider: this.youtubeProvider,
         database: this.database,
         config: this.config,
         logger: this.logger,

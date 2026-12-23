@@ -1,7 +1,7 @@
 <template>
   <div class="avatar-upload">
     <div class="preview" :class="{ empty: !previewUrl }">
-      <img v-if="previewUrl" :src="previewUrl" alt="avatar" />
+      <img v-if="previewUrl" :src="previewUrl" alt="机器人头像预览" />
       <Icon v-else icon="mdi:account-circle-outline" />
     </div>
     <div class="actions">
@@ -19,7 +19,7 @@
         删除
       </button>
     </div>
-    <p v-if="error" class="hint error">{{ error }}</p>
+    <p v-if="error" class="hint error" role="alert">{{ error }}</p>
     <p v-else class="hint">PNG / JPG / WebP，≤200 KB</p>
   </div>
 </template>
@@ -70,30 +70,34 @@ function clear() {
 
 .preview {
   width: 80px; height: 80px; border-radius: 50%;
-  background: var(--bg-card); display: flex; align-items: center; justify-content: center;
+  background: var(--bg-base); border: 1px solid var(--border-subtle);
+  display: flex; align-items: center; justify-content: center;
   overflow: hidden;
 
   img { width: 100%; height: 100%; object-fit: cover; }
-  &.empty :deep(svg) { font-size: 48px; opacity: 0.4; }
+  &.empty :deep(svg) { font-size: 48px; color: var(--text-muted); }
 }
 
 .actions { display: flex; gap: 8px; }
 .hidden { display: none; }
 
 .btn-sm {
-  padding: 6px 14px;
-  background: var(--hover-bg);
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-strong);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  transition: all var(--transition-fast);
-  &:hover { background: var(--color-primary); color: white; }
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+  &:hover { background: var(--bg-elevated); border-color: var(--accent-soft); }
 }
 
 .btn-danger {
-  &:hover { background: #f44336; color: white; }
+  color: var(--text-body);
 }
 
-.hint { font-size: 12px; opacity: 0.6; margin: 0; }
-.hint.error { color: #f44336; opacity: 1; }
+.hint { font-size: 12px; color: var(--text-body); margin: 0; overflow-wrap: anywhere; }
+.hint.error { color: var(--text-strong); font-weight: 600; }
 </style>

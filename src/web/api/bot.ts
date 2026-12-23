@@ -5,6 +5,7 @@ import { saveConfig } from "../../data/config.js";
 import type { Logger } from "../../logger.js";
 import type { BotDatabase } from "../../data/database.js";
 import type { AvatarStore } from "../../data/avatars.js";
+import { TeamSpeakNicknameError } from "../../ts-protocol/nickname.js";
 
 export function createBotRouter(
   botManager: BotManager,
@@ -134,6 +135,10 @@ export function createBotRouter(
       });
       res.status(201).json(bot.getStatus());
     } catch (err) {
+      if (err instanceof TeamSpeakNicknameError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       logger.error({ err }, "Failed to create bot");
       res.status(500).json({ error: (err as Error).message });
     }
@@ -154,6 +159,10 @@ export function createBotRouter(
       });
       res.json({ success: true });
     } catch (err) {
+      if (err instanceof TeamSpeakNicknameError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       logger.error({ err }, "Failed to update bot");
       res.status(500).json({ error: (err as Error).message });
     }
@@ -173,6 +182,10 @@ export function createBotRouter(
       await botManager.startBot(req.params.id);
       res.json({ success: true });
     } catch (err) {
+      if (err instanceof TeamSpeakNicknameError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
       res.status(500).json({ error: (err as Error).message });
     }
   });

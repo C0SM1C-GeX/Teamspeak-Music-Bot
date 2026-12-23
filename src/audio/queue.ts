@@ -10,7 +10,7 @@ export interface QueuedSong {
   name: string;
   artist: string;
   album: string;
-  platform: "netease" | "qq" | "bilibili" | "youtube";
+  platform: "netease" | "qq";
   url?: string; // resolved lazily at play time
   coverUrl: string;
   duration: number; // seconds

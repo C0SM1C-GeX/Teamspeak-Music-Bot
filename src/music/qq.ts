@@ -11,6 +11,7 @@ import type {
   Album,
 } from "./provider.js";
 import { parseLyrics } from "./netease.js";
+import { normalizeCookie } from "./cookie-normalize.js";
 
 // Primary search client: u.y.qq.com/cgi-bin/musicu.fcg (JSON sub-request
 // batch). Was broken ca. 2026-05 due to two upstream API changes:
@@ -59,6 +60,70 @@ export function mapQqAlbums(raw: any[] | null | undefined): Album[] {
   });
 }
 
+function qqPlaybackQuality(quality: string): string {
+  switch (quality) {
+    case "exhigh":
+      return "320";
+    case "lossless":
+    case "hires":
+    case "jymaster":
+      return "flac";
+    case "320":
+    case "flac":
+    case "ape":
+    case "m4a":
+      return quality;
+    default:
+      return "128";
+  }
+}
+
+function qqFallbackFormats(primary: string): string[] {
+  if (primary === "flac" || primary === "ape") return ["320", "128"];
+  if (primary === "320") return ["128"];
+  return [];
+}
+
+function isQqNumericId(value: string): boolean {
+  return /^\d+$/.test(value);
+}
+
+interface QqPlaybackReply {
+  code?: unknown;
+  data?: {
+    code?: unknown;
+    req_0?: { code?: unknown };
+    playUrl?: Record<string, { url?: unknown }>;
+  };
+}
+
+function readQqCode(raw: unknown): number | undefined {
+  const code = typeof raw === "string" && /^-?\d+$/.test(raw) ? Number(raw) : raw;
+  return typeof code === "number" && Number.isSafeInteger(code) ? code : undefined;
+}
+
+function qqPlaybackErrorCode(reply?: QqPlaybackReply): number | undefined {
+  const wrapper = readQqCode(reply?.code);
+  if (wrapper !== undefined && wrapper !== 0 && wrapper !== 200) return wrapper;
+  return [readQqCode(reply?.data?.code), readQqCode(reply?.data?.req_0?.code)]
+    .find((code) => code !== undefined && code !== 0);
+}
+
+function confirmedQqMisses(reply: QqPlaybackReply): Set<string> {
+  const request = reply.data?.req_0 as
+    | { code?: unknown; data?: { midurlinfo?: unknown } }
+    | undefined;
+  const rows = request?.data?.midurlinfo;
+  if (readQqCode(request?.code) !== 0 || !Array.isArray(rows)) return new Set();
+  return new Set(
+    rows.flatMap((row: any) =>
+      typeof row?.songmid === "string" && row.purl === "" && !row.vkey
+        ? [row.songmid]
+        : []
+    )
+  );
+}
+
 function computeGtk(pSkey: string): number {
   let hash = 5381;
   for (let i = 0; i < pSkey.length; i++) {
@@ -81,11 +146,16 @@ export class QQMusicProvider implements MusicProvider {
   }
 
   setQuality(quality: string): void {
-    this.quality = quality;
+    const value = String(quality ?? "").trim();
+    if (value) this.quality = value;
   }
 
   getQuality(): string {
     return this.quality;
+  }
+
+  getFallbackQualities(): string[] {
+    return qqFallbackFormats(qqPlaybackQuality(this.quality));
   }
 
   private get cookieParams(): Record<string, string> {
@@ -225,25 +295,35 @@ export class QQMusicProvider implements MusicProvider {
   }
 
   async getSongUrl(songId: string, quality?: string): Promise<string | null> {
-    try {
+    const format = qqPlaybackQuality(quality ?? this.quality);
+    let songmid = songId;
+    if (isQqNumericId(songId)) {
+      const detail = await this.getSongDetail(songId);
+      songmid = detail?.id ?? "";
+    }
+    if (!songmid || isQqNumericId(songmid)) {
+      throw new Error(`QQ 音乐未返回该曲目的 MID（${songId}）`);
+    }
+
+    for (const candidate of [format, ...qqFallbackFormats(format)]) {
       const res = await this.api.get("/getMusicPlay", {
-        params: { songmid: songId, quality: quality ?? this.quality, ...this.cookieParams },
+        params: {
+          songmid,
+          quality: candidate,
+          resType: "full",
+          ...this.cookieParams,
+        },
       });
-      const playUrl = res.data?.data?.playUrl?.[songId];
-      if (playUrl?.url) return playUrl.url;
-    } catch {
-      // try with songid
-      try {
-        const res = await this.api.get("/getMusicPlay", {
-          params: { songid: songId, quality: quality ?? this.quality, ...this.cookieParams },
-        });
-        const playUrl = res.data?.data?.playUrl?.[songId];
-        if (playUrl?.url) return playUrl.url;
-      } catch {
-        // ignore
+      const errorCode = qqPlaybackErrorCode(res.data);
+      if (errorCode !== undefined) {
+        throw new Error(`QQ 音乐播放请求返回错误（${errorCode}）`);
+      }
+      const playUrl = res.data?.data?.playUrl?.[songmid];
+      if (typeof playUrl?.url === "string" && playUrl.url) {
+        return playUrl.url;
       }
     }
-    return null;
+    throw new Error(`QQ 音乐未返回播放地址（${format}）`);
   }
 
   /**
@@ -265,29 +345,55 @@ export class QQMusicProvider implements MusicProvider {
    */
   async getPlayableSongIds(songIds: string[]): Promise<Set<string> | null> {
     if (songIds.length === 0) return new Set();
+    if (songIds.some(isQqNumericId)) return null;
 
     const CHUNK = 100;          // ~14 chars/mid * 100 + commas ≈ 1.5KB
     const playable = new Set<string>();
-    let allChunksFailed = true;
+    const formats = [qqPlaybackQuality(this.quality), ...this.getFallbackQualities()];
     for (let i = 0; i < songIds.length; i += CHUNK) {
-      const slice = songIds.slice(i, i + CHUNK);
-      try {
-        const res = await this.api.get("/getMusicPlay", {
-          params: { songmid: slice.join(","), quality: this.quality, ...this.cookieParams },
-        });
-        const playUrlMap: Record<string, { url?: string }> | undefined =
-          res.data?.data?.playUrl;
-        if (!playUrlMap) continue; // chunk-level failure, try next
-        allChunksFailed = false;
-        for (const [mid, info] of Object.entries(playUrlMap)) {
-          if (info?.url) playable.add(mid);
+      let remaining = songIds.slice(i, i + CHUNK);
+      const unconfirmed = new Set<string>();
+      for (const quality of formats) {
+        try {
+          const res = await this.api.get("/getMusicPlay", {
+            params: {
+              songmid: remaining.join(","),
+              quality,
+              resType: "full",
+              ...this.cookieParams,
+            },
+          });
+          const playUrlMap: Record<string, { url?: unknown }> | undefined =
+            res.data?.data?.playUrl;
+          if (
+            qqPlaybackErrorCode(res.data) !== undefined ||
+            !playUrlMap ||
+            remaining.some(
+              (mid) =>
+                !Object.hasOwn(playUrlMap, mid) ||
+                typeof playUrlMap[mid]?.url !== "string"
+            )
+          ) {
+            return null;
+          }
+          const confirmed = confirmedQqMisses(res.data);
+          remaining = remaining.filter((mid) => {
+            if (!playUrlMap[mid].url) {
+              if (!confirmed.has(mid)) unconfirmed.add(mid);
+              return true;
+            }
+            unconfirmed.delete(mid);
+            playable.add(mid);
+            return false;
+          });
+          if (remaining.length === 0) break;
+        } catch {
+          return null;
         }
-      } catch {
-        // chunk-level failure — keep going so a transient error on one
-        // chunk doesn't poison the whole batch.
       }
+      if (unconfirmed.size > 0) return null;
     }
-    return allChunksFailed ? null : playable;
+    return playable;
   }
 
   async getSongDetail(songId: string): Promise<Song | null> {
@@ -299,13 +405,16 @@ export class QQMusicProvider implements MusicProvider {
     // stub is sufficient to let /play-by-id and /add-by-id flows succeed.
     try {
       const res = await this.api.get("/getSongInfo", {
-        params: { songmid: songId, ...this.cookieParams },
+        params: {
+          ...(isQqNumericId(songId) ? { songid: songId } : { songmid: songId }),
+          ...this.cookieParams,
+        },
       });
-      const s = res.data?.response?.data;
+      const s = res.data?.response?.songinfo?.data ?? res.data?.response?.data;
       if (s && s.track_info) {
         const t = s.track_info;
         return {
-          id: String(t.mid ?? t.id),
+          id: String(t.mid ?? t.id ?? songId),
           name: t.name ?? "",
           artist: (t.singer ?? []).map((a: any) => a.name).join(" / "),
           album: t.album?.name ?? "",
@@ -319,6 +428,8 @@ export class QQMusicProvider implements MusicProvider {
     } catch {
       // fall through to stub
     }
+    const detail = await this.fetchSongDetailViaMusicu(songId);
+    if (detail) return detail;
     // Minimal stub — resolveAndPlay only needs id + platform to fetch a
     // play URL. Name/artist/album will be empty in play history, but the
     // song will actually play, which is the important part.
@@ -331,6 +442,44 @@ export class QQMusicProvider implements MusicProvider {
       coverUrl: "",
       platform: "qq",
     };
+  }
+
+  /** Resolve metadata (and, for numeric ids, the MID) through musicu. */
+  private async fetchSongDetailViaMusicu(songId: string): Promise<Song | null> {
+    try {
+      const numeric = isQqNumericId(songId);
+      const song_id = Number(songId);
+      if (numeric && (!Number.isSafeInteger(song_id) || song_id < 1)) return null;
+      const reqData = JSON.stringify({
+        req_0: {
+          module: "music.pf_song_detail_svr",
+          method: "get_song_detail_yqq",
+          param: { ...(numeric ? { song_id } : { song_mid: songId }), song_type: 0 },
+        },
+      });
+      const res = await qqMusicuApi.get("/cgi-bin/musicu.fcg", {
+        params: { format: "json", data: reqData },
+      });
+      const t = res.data?.req_0?.data?.track_info;
+      if (!t) return null;
+      const albumMid = t.album?.mid ?? t.album?.pmid ?? "";
+      return {
+        id: String(t.mid ?? t.id ?? songId),
+        name: t.name ?? t.title ?? "",
+        artist: (t.singer ?? [])
+          .map((a: any) => a.name ?? a.title ?? "")
+          .filter(Boolean)
+          .join(" / "),
+        album: t.album?.name ?? t.album?.title ?? "",
+        duration: t.interval ?? 0,
+        coverUrl: albumMid
+          ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`
+          : "",
+        platform: "qq",
+      };
+    } catch {
+      return null;
+    }
   }
 
   async getPlaylistSongs(playlistId: string): Promise<Song[]> {
@@ -450,7 +599,7 @@ export class QQMusicProvider implements MusicProvider {
     const body = res.data;
     if (body?.isOk === true) {
       const cookie: string = body.session?.cookie ?? "";
-      if (cookie) this.cookie = cookie;
+      if (cookie) this.cookie = normalizeCookie(cookie);
       return "confirmed";
     }
     if (body?.refresh === true) return "expired";
@@ -460,7 +609,7 @@ export class QQMusicProvider implements MusicProvider {
   }
 
   setCookie(cookie: string): void {
-    this.cookie = cookie;
+    this.cookie = normalizeCookie(cookie);
   }
 
   getCookie(): string {

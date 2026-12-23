@@ -42,7 +42,7 @@
         <input v-model.number="serverPort" type="number" placeholder="9987" class="input" />
       </div>
       <div class="form-group">
-        <label>机器人昵称</label>
+        <label>机器人昵称（3–30 个字符）</label>
         <input v-model="nickname" placeholder="MusicBot" class="input" />
       </div>
       <div class="form-group">
@@ -53,6 +53,7 @@
         <button class="btn-secondary" @click="currentStep = 0">上一步</button>
         <button class="btn-primary" @click="createBotAndNext">下一步</button>
       </div>
+      <p v-if="setupError" class="setup-error">{{ setupError }}</p>
     </div>
 
     <div v-if="currentStep === 2" class="step-content">
@@ -76,6 +77,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import axios from 'axios';
+import { getTsNicknameError } from '../utils/tsNickname.js';
+import { getApiErrorMessage } from '../utils/apiError.js';
 
 const currentStep = ref(0);
 const stepLabels = ['欢迎', 'TS 服务器', '音乐账号', '完成'];
@@ -87,20 +90,33 @@ const serverAddress = ref('');
 const serverPort = ref(9987);
 const nickname = ref('MusicBot');
 const defaultChannel = ref('');
+const setupError = ref('');
 
 async function createBotAndNext() {
+  const address = serverAddress.value.trim();
+  const botNickname = nickname.value.trim();
+  if (!address) {
+    setupError.value = '请填写服务器地址';
+    return;
+  }
+  const nicknameError = getTsNicknameError(botNickname);
+  if (nicknameError) {
+    setupError.value = `${nicknameError}，请修改昵称后再继续。`;
+    return;
+  }
+  setupError.value = '';
   try {
     await axios.post('/api/bot', {
-      name: `Bot - ${serverAddress.value}`,
-      serverAddress: serverAddress.value,
+      name: `Bot - ${address}`,
+      serverAddress: address,
       serverPort: serverPort.value,
-      nickname: nickname.value,
-      defaultChannel: defaultChannel.value,
+      nickname: botNickname,
+      defaultChannel: defaultChannel.value.trim() || undefined,
       autoStart: true,
     });
     currentStep.value = 2;
   } catch (err) {
-    alert('Failed to create bot: ' + (err as Error).message);
+    setupError.value = getApiErrorMessage(err, '创建机器人失败');
   }
 }
 </script>
@@ -225,5 +241,11 @@ async function createBotAndNext() {
 .done-step {
   text-align: center;
   padding-top: 60px;
+}
+
+.setup-error {
+  margin-top: 12px;
+  color: #e26a6a;
+  font-size: 13px;
 }
 </style>

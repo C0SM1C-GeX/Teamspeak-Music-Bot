@@ -1,111 +1,96 @@
-// TSMusicBot Design System — canonical tokens
-
+// TSMusicBot — midnight indigo design tokens
+// Ink-navy canvas, cool slate surfaces, violet actions and a lime signal for live playback.
 :root {
-  // Typography
-  --font-primary: 'Barlow', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --bg-base: #080b18;
+  --bg-surface: #151a2d;
+  --bg-elevated: #1d2440;
+  --border-subtle: #2c3556;
+  --text-muted: #8e98ba;
+  --text-body: #d9e0f5;
+  --text-strong: #ffffff;
+  --ink-inverse: #080b18;
+
+  // Violet carries brand and interactive states; lime is reserved for live playback.
+  --accent: #6b4ef4;
+  --accent-hover: #7055f5;
+  --accent-soft: #b8acff;
+  --accent-tint: rgba(107, 78, 244, 0.16);
+  --accent-border: rgba(151, 132, 255, 0.42);
+  --live: #d1f26a;
+  --live-hover: #e0ff8c;
+  --live-ink: #0c1205;
+  --live-tint: rgba(209, 242, 106, 0.08);
+  --live-border: rgba(209, 242, 106, 0.38);
+  --danger: #cc3e70;
+  --danger-hover: #b53560;
+  --danger-soft: #ff8db3;
+  --danger-tint: rgba(204, 62, 112, 0.14);
+
+  // Aliases used by the application shell and the remaining screens.
+  --bg-primary: var(--bg-base);
+  --bg-secondary: var(--bg-surface);
+  --bg-card: var(--bg-surface);
+  --bg-navbar: var(--bg-base);
+  --bg-modal-scrim: rgba(3, 5, 12, 0.82);
+  --text-primary: var(--text-body);
+  --text-secondary: var(--text-body);
+  --text-tertiary: var(--text-muted);
+  --border-color: var(--border-subtle);
+  --hover-bg: rgba(170, 180, 255, 0.08);
+  --color-primary: var(--text-strong);
+  --color-on-primary: var(--ink-inverse);
+  --color-focus: var(--accent-soft);
+  --page-glow:
+    radial-gradient(900px circle at 92% -10%, rgba(107, 78, 244, 0.2), transparent 64%),
+    radial-gradient(700px circle at 2% 108%, rgba(209, 242, 106, 0.045), transparent 68%);
+
+  --font-primary: 'Barlow', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, 'Cascadia Code', monospace;
 
-  --fs-hero:  22px;
-  --fs-h1:    20px;
-  --fs-h2:    17px;
-  --fs-h3:    16px;
-  --fs-body:  14px;
-  --fs-sm:    13px;
-  --fs-xs:    12px;
-  --fs-2xs:   11px;
-  --fs-micro: 10px;
+  --fs-hero: 34px;
+  --fs-h1: 30px;
+  --fs-h2: 20px;
+  --fs-h3: 16px;
+  --fs-body: 15px;
+  --fs-sm: 13px;
+  --fs-xs: 12px;
 
-  --fw-regular: 400;
-  --fw-medium:  500;
-  --fw-semi:    600;
-  --fw-bold:    700;
-  --fw-black:   800;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-8: 48px;
 
-  --lh-tight:  1.2;
-  --lh-normal: 1.4;
-  --lh-body:   1.5;
+  --nav-width: 232px;
+  --topbar-height: 64px;
+  --player-height: 88px;
+  --mini-player-height: 64px;
+  --tabbar-height: 64px;
+  --page-gutter: 32px;
 
-  // Spacing
-  --space-1:  4px;
-  --space-2:  8px;
-  --space-3:  12px;
-  --space-4:  16px;
-  --space-5:  20px;
-  --space-6:  24px;
-  --space-8:  36px;
-  --space-10: 80px;
-
-  // Layout
-  --navbar-height: 56px;
-  --player-height: 56px;
-  --page-gutter: 10vw;
-
-  // Radius
-  --radius-xs: 3px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 9999px;
-
-  // Transitions
-  --transition-fast: 0.2s ease;
-  --transition-normal: 0.3s ease;
-  --ease-cinematic: cubic-bezier(0.25, 0.1, 0.25, 1);
-
-  // Shadows
-  --shadow-dropdown: 0 8px 24px rgba(0, 0, 0, 0.2);
-  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.35);
-
-  // Accent
-  --color-primary: #335eea;
-  --color-primary-bg: #eaeffd;
-  --color-primary-15: rgba(51, 94, 234, 0.15);
-  --color-primary-10: rgba(51, 94, 234, 0.10);
-  --color-primary-12: rgba(51, 94, 234, 0.12);
-  --gradient-fm: linear-gradient(135deg, #335eea, #6366f1);
-
-  // Semantic (theme-invariant)
-  --color-online: #22c55e;
-  --color-online-15: rgba(34, 197, 94, 0.15);
-  --color-paused: #eab308;
-  --color-paused-15: rgba(234, 179, 8, 0.15);
-
-  // Platform brand
-  --brand-netease: #e81123;
-  --brand-netease-15: rgba(232, 17, 35, 0.15);
-  --brand-qq: #12b76a;
-  --brand-qq-15: rgba(18, 183, 106, 0.15);
-  --brand-bilibili: #00a1d6;
-  --brand-bilibili-15: rgba(0, 161, 214, 0.15);
-  --brand-youtube: #ff0000;
-  --brand-youtube-12: rgba(255, 0, 0, 0.12);
+  --shadow-floating: 0 20px 56px rgba(0, 0, 0, 0.55);
+  --transition-fast: 160ms ease;
+  --transition-normal: 240ms ease;
 }
 
-// Dark theme (default)
-:root,
-[data-theme='dark'] {
-  --bg-primary: #222222;
-  --bg-secondary: #323232;
-  --bg-card: rgba(255, 255, 255, 0.04);
-  --bg-navbar: rgba(34, 34, 34, 0.86);
-  --bg-modal-scrim: rgba(0, 0, 0, 0.55);
-  --text-primary: #ffffff;
-  --text-secondary: rgba(255, 255, 255, 0.58);
-  --text-tertiary: rgba(255, 255, 255, 0.38);
-  --border-color: rgba(255, 255, 255, 0.06);
-  --hover-bg: rgba(255, 255, 255, 0.08);
+@media (max-width: 1100px) {
+  :root {
+    --nav-width: 72px;
+  }
 }
 
-[data-theme='light'] {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f5f5f7;
-  --bg-card: rgba(0, 0, 0, 0.02);
-  --bg-navbar: rgba(255, 255, 255, 0.86);
-  --bg-modal-scrim: rgba(0, 0, 0, 0.35);
-  --text-primary: #000000;
-  --text-secondary: rgba(0, 0, 0, 0.58);
-  --text-tertiary: rgba(0, 0, 0, 0.38);
-  --border-color: rgba(0, 0, 0, 0.06);
-  --hover-bg: rgba(0, 0, 0, 0.04);
+@media (max-width: 900px) {
+  :root {
+    --nav-width: 0px;
+    --topbar-height: 56px;
+    --tabbar-height: 64px;
+  }
 }

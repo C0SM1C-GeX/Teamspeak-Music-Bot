@@ -1,7 +1,12 @@
 <template>
   <Transition name="toast">
-    <div v-if="visible && current" class="toast" :class="`toast--${current.type}`">
-      <Icon :icon="current.type === 'error' ? 'mdi:alert-circle' : 'mdi:information'" class="toast-icon" />
+    <div
+      v-if="visible && current"
+      class="toast"
+      :class="`toast--${current.type}`"
+      :role="current.type === 'error' ? 'alert' : 'status'"
+    >
+      <Icon :icon="current.type === 'error' ? 'mdi:alert-circle-outline' : 'mdi:information-outline'" class="toast-icon" />
       <span class="toast-msg">{{ current.message }}</span>
       <button class="toast-close" @click="visible = false" aria-label="关闭">
         <Icon icon="mdi:close" />
@@ -27,9 +32,12 @@ watch(
     current.value = store.notification;
     visible.value = true;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      visible.value = false;
-    }, current.value.type === 'error' ? 5000 : 3000);
+    // Errors stay until dismissed so the user has time to read them.
+    if (current.value.type === 'info') {
+      timer = setTimeout(() => {
+        visible.value = false;
+      }, 3000);
+    }
   }
 );
 
@@ -47,50 +55,55 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  min-height: 48px;
+  padding: 10px 10px 10px 14px;
   max-width: min(90vw, 480px);
-  background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-dropdown);
-  font-size: var(--fs-body);
-  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+  font-size: 14px;
+  color: var(--text-body);
   z-index: 1000;
 
-  @media (max-width: 768px) {
-    bottom: calc(var(--player-height) + 60px);  // sit above mobile tabbar
+  @media (max-width: 900px) {
+    bottom: calc(var(--tabbar-height) + var(--mini-player-height) + 18px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 .toast--error {
-  border-color: var(--brand-netease);
-  .toast-icon { color: var(--brand-netease); }
+  border-color: var(--danger-soft);
+  .toast-icon { color: var(--danger-soft); }
 }
 
 .toast--info {
-  border-color: var(--color-primary);
-  .toast-icon { color: var(--color-primary); }
+  border-color: var(--accent-border);
+  .toast-icon { color: var(--accent-soft); }
 }
 
 .toast-icon {
-  font-size: 18px;
+  font-size: 21px;
   flex-shrink: 0;
 }
 
 .toast-msg {
   flex: 1;
-  line-height: 1.4;
+  line-height: 1.5;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
 }
 
 .toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
-  font-size: 18px;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  &:hover { color: var(--text-primary); }
+  border-radius: var(--radius-sm);
+  font-size: 19px;
+  color: var(--text-body);
+  &:hover { background: var(--hover-bg); color: var(--text-strong); }
 }
 
 .toast-enter-active,

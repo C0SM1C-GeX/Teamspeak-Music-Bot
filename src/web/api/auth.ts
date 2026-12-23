@@ -1,24 +1,17 @@
 import { Router } from "express";
 import type { MusicProvider } from "../../music/provider.js";
-import { YouTubeProvider } from "../../music/youtube.js";
 import type { CookieStore } from "../../music/auth.js";
 import type { Logger } from "../../logger.js";
 
 export function createAuthRouter(
   neteaseProvider: MusicProvider,
   qqProvider: MusicProvider,
-  bilibiliProvider: MusicProvider,
   logger: Logger,
   cookieStore?: CookieStore
 ): Router {
   const router = Router();
-  // YouTube is auth-less; we only use this instance so /auth/status can
-  // report whether yt-dlp is actually installed (loggedIn=false otherwise).
-  const youtubeProvider: MusicProvider = new YouTubeProvider();
 
   function getProvider(platform?: string): MusicProvider {
-    if (platform === "bilibili") return bilibiliProvider;
-    if (platform === "youtube") return youtubeProvider;
     return platform === "qq" ? qqProvider : neteaseProvider;
   }
 
@@ -62,8 +55,7 @@ export function createAuthRouter(
       // When confirmed, persist cookie
       if (status === "confirmed") {
         const cookie = provider.getCookie();
-        const plat = (platform as string) === "bilibili" ? "bilibili" as const
-          : (platform as string) === "qq" ? "qq" as const : "netease" as const;
+        const plat = platform === "qq" ? "qq" as const : "netease" as const;
         if (cookie && cookieStore) {
           cookieStore.save(plat, cookie);
           logger.info({ platform: plat }, "Cookie persisted to disk");
@@ -124,21 +116,25 @@ export function createAuthRouter(
       res.status(400).json({ error: "cookie is required" });
       return;
     }
-    // YouTube has no cookie concept — reject instead of falling through and
-    // clobbering the NetEase cookie entry.
-    if (platform === "youtube") {
-      res
-        .status(400)
-        .json({ error: "YouTube does not use cookies (uses yt-dlp binary)" });
-      return;
-    }
     const provider = getProvider(platform);
     provider.setCookie(cookie);
-    const plat = platform === "bilibili" ? "bilibili" as const
-      : platform === "qq" ? "qq" as const : "netease" as const;
+    const plat = platform === "qq" ? "qq" as const : "netease" as const;
     if (cookieStore) {
       cookieStore.save(plat, cookie);
     }
+    res.json({ success: true });
+  });
+
+  router.post("/logout", (req, res) => {
+    const { platform } = req.body ?? {};
+    if (platform !== "netease" && platform !== "qq") {
+      res.status(400).json({ error: "platform must be netease or qq" });
+      return;
+    }
+    const provider = platform === "qq" ? qqProvider : neteaseProvider;
+    provider.setCookie("");
+    cookieStore?.save(platform, "");
+    logger.info({ platform }, "Music account logged out");
     res.json({ success: true });
   });
 

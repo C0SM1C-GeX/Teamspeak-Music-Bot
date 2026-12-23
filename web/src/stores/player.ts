@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import axios from 'axios';
+import { getApiErrorMessage } from '../utils/apiError.js';
 
 export interface Song {
   id: string;
@@ -8,7 +9,7 @@ export interface Song {
   album: string;
   duration: number;
   coverUrl: string;
-  platform: 'netease' | 'qq' | 'bilibili' | 'youtube';
+  platform: Source;
 }
 
 export type Source = 'netease' | 'qq';
@@ -54,13 +55,10 @@ export const usePlayerStore = defineStore('player', {
     queues: {} as Record<string, Song[]>,
     /** Per-bot timing state keyed by botId */
     timings: {} as Record<string, TimingState>,
-    theme: 'dark' as 'dark' | 'light',
-
     // Home page cache, split by source
     recommendPlaylists: { netease: [] as PlaylistItem[], qq: [] as PlaylistItem[] },
     dailySongs:         { netease: [] as Song[],         qq: [] as Song[] },
     userPlaylists:      { netease: [] as PlaylistItem[], qq: [] as PlaylistItem[] },
-    bilibiliPopular: [] as Song[],
     authStatus: { netease: false, qq: false },
     lastFetchTime: 0,
 
@@ -172,22 +170,22 @@ export const usePlayerStore = defineStore('player', {
       this.queues[botId] = queue;
     },
 
-    toggleTheme() {
-      this.theme = this.theme === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('theme', this.theme);
-    },
-
-    loadTheme() {
-      const saved = localStorage.getItem('theme') as 'dark' | 'light' | null;
-      if (saved) this.theme = saved;
-    },
-
     async startBotInstance(id: string) {
-      await axios.post(`/api/bot/${id}/start`);
+      try {
+        await axios.post(`/api/bot/${id}/start`);
+      } catch (err) {
+        this.notify(getApiErrorMessage(err, '启动机器人失败'), 'error');
+        throw err;
+      }
     },
 
     async stopBotInstance(id: string) {
-      await axios.post(`/api/bot/${id}/stop`);
+      try {
+        await axios.post(`/api/bot/${id}/stop`);
+      } catch (err) {
+        this.notify(getApiErrorMessage(err, '停止机器人失败'), 'error');
+        throw err;
+      }
     },
 
     async fetchBots() {
@@ -447,15 +445,12 @@ export const usePlayerStore = defineStore('player', {
             Promise.resolve(emptyPlaylists),
           ];
 
-      const biliPromise = axios.get('/api/music/bilibili/popular?limit=12');
-
       const results = await Promise.allSettled([
         ...neteasePromises,
         ...qqPromises,
-        biliPromise,
       ]);
 
-      const [neRecPL, neDaily, neUserPL, qqRecPL, qqDaily, qqUserPL, bili] = results;
+      const [neRecPL, neDaily, neUserPL, qqRecPL, qqDaily, qqUserPL] = results;
 
       this.recommendPlaylists.netease =
         neRecPL.status === 'fulfilled' ? (neRecPL.value.data.playlists ?? []) : [];
@@ -469,12 +464,6 @@ export const usePlayerStore = defineStore('player', {
         qqDaily.status === 'fulfilled' ? (qqDaily.value.data.songs ?? []) : [];
       this.userPlaylists.qq =
         qqUserPL.status === 'fulfilled' ? (qqUserPL.value.data.playlists ?? []) : [];
-      // bilibili popular: keep previous value on failure (it's an anonymous endpoint
-      // unrelated to user auth state, and stale popular results are harmless)
-      if (bili.status === 'fulfilled') {
-        this.bilibiliPopular = bili.value.data.songs ?? [];
-      }
-
       // Only mark as fetched if at least the auth-status calls succeeded —
       // a fully failed fetch (network blip / server down) should NOT be
       // cached for 5 minutes, otherwise the user has to hard-reload to

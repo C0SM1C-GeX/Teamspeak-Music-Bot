@@ -1,20 +1,15 @@
 import { Router } from "express";
 import type { MusicProvider } from "../../music/provider.js";
-import { YouTubeProvider } from "../../music/youtube.js";
 import type { Logger } from "../../logger.js";
 
 export function createMusicRouter(
   neteaseProvider: MusicProvider,
   qqProvider: MusicProvider,
-  bilibiliProvider: MusicProvider,
   logger: Logger
 ): Router {
   const router = Router();
-  const youtubeProvider: MusicProvider = new YouTubeProvider();
 
   function getProvider(platform?: string): MusicProvider {
-    if (platform === "bilibili") return bilibiliProvider;
-    if (platform === "youtube") return youtubeProvider;
     return platform === "qq" ? qqProvider : neteaseProvider;
   }
 
@@ -45,16 +40,14 @@ export function createMusicRouter(
         return;
       }
       const parsedLimit = parseInt(limit as string) || 20;
-      const [neteaseResult, qqResult, bilibiliResult] = await Promise.allSettled([
+      const [neteaseResult, qqResult] = await Promise.allSettled([
         neteaseProvider.search(q as string, parsedLimit),
         qqProvider.search(q as string, parsedLimit),
-        bilibiliProvider.search(q as string, parsedLimit),
       ]);
 
       const songs = [
         ...(neteaseResult.status === "fulfilled" ? neteaseResult.value.songs : []),
         ...(qqResult.status === "fulfilled" ? qqResult.value.songs : []),
-        ...(bilibiliResult.status === "fulfilled" ? bilibiliResult.value.songs : []),
       ];
       const albums = [
         ...(neteaseResult.status === "fulfilled" ? neteaseResult.value.albums : []),
@@ -190,29 +183,11 @@ export function createMusicRouter(
     }
   });
 
-  // B站热门视频
-  router.get("/bilibili/popular", async (req, res) => {
-    try {
-      const provider = bilibiliProvider as any;
-      if (provider.getPopularVideos) {
-        const limit = parseInt(req.query.limit as string) || 20;
-        const songs = await provider.getPopularVideos(limit);
-        res.json({ songs });
-      } else {
-        res.json({ songs: [] });
-      }
-    } catch (err) {
-      logger.error({ err }, "Get bilibili popular failed");
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
-
   // Get current quality
   router.get("/quality", (_req, res) => {
     res.json({
       netease: neteaseProvider.getQuality(),
       qq: qqProvider.getQuality(),
-      bilibili: bilibiliProvider.getQuality(),
     });
   });
 
@@ -228,9 +203,6 @@ export function createMusicRouter(
     }
     if (!platform || platform === "qq") {
       qqProvider.setQuality(quality);
-    }
-    if (!platform || platform === "bilibili") {
-      bilibiliProvider.setQuality(quality);
     }
     logger.info({ quality, platform }, "Audio quality changed");
     res.json({ success: true, quality });

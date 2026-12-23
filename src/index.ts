@@ -6,7 +6,6 @@ import { createLogger } from "./logger.js";
 import { createApiServerManager } from "./music/api-server.js";
 import { NeteaseProvider } from "./music/netease.js";
 import { QQMusicProvider } from "./music/qq.js";
-import { BiliBiliProvider } from "./music/bilibili.js";
 import { createCookieStore } from "./music/auth.js";
 import { createAvatarStore } from "./data/avatars.js";
 import { BotManager } from "./bot/manager.js";
@@ -45,7 +44,6 @@ async function main() {
 
   const neteaseProvider = new NeteaseProvider(apiServer.getNeteaseBaseUrl());
   const qqProvider = new QQMusicProvider(apiServer.getQQMusicBaseUrl());
-  const bilibiliProvider = new BiliBiliProvider();
 
   const cookieStore = createCookieStore(COOKIE_DIR);
   const avatarStore = createAvatarStore(AVATAR_DIR);
@@ -53,13 +51,10 @@ async function main() {
   if (neteaseCookie) neteaseProvider.setCookie(neteaseCookie);
   const qqCookie = cookieStore.load("qq");
   if (qqCookie) qqProvider.setCookie(qqCookie);
-  const bilibiliCookie = cookieStore.load("bilibili");
-  if (bilibiliCookie) bilibiliProvider.setCookie(bilibiliCookie);
 
   const botManager = new BotManager(
     neteaseProvider,
     qqProvider,
-    bilibiliProvider,
     db,
     config,
     logger,
@@ -72,7 +67,6 @@ async function main() {
     botManager,
     neteaseProvider,
     qqProvider,
-    bilibiliProvider,
     database: db,
     avatarStore,
     config,

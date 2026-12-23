@@ -20,14 +20,6 @@ describe("buildFfmpegArgs", () => {
     expect(headers).toContain("Referer: https://music.163.com/");
   });
 
-  it("keeps Bilibili Referer + UA for bilibili URLs", () => {
-    const url = "https://upos-sz-mirrorcoso1.bilivideo.com/foo/bar.mp3";
-    const args = buildFfmpegArgs(url, 0);
-    const headers = getHeadersArg(args);
-    expect(headers).toContain("Referer: https://www.bilibili.com");
-    expect(headers).toContain("User-Agent: Mozilla/5.0");
-  });
-
   it("does not set custom headers for unknown URLs", () => {
     const url = "https://example.com/song.mp3";
     const args = buildFfmpegArgs(url, 0);
