@@ -1,6 +1,6 @@
 # TSMusicBot
 
-面向 Windows 的 TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份加入 TeamSpeak 语音频道播放音乐；你可以在浏览器中搜索歌曲、管理播放队列和歌词，也可以为多个 TeamSpeak 服务器分别配置机器人。
+TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份加入 TeamSpeak 语音频道播放音乐；你可以在浏览器中搜索歌曲、管理播放队列和歌词，也可以为多个 TeamSpeak 服务器分别配置机器人。
 
 当前支持 **TeamSpeak 3 / TeamSpeak 6**，音乐来源为 **网易云音乐** 与 **QQ 音乐**。
 
@@ -17,14 +17,14 @@
 
 ## 环境要求
 
-- Windows 电脑，可使用 PowerShell 和 `cmd`。
-- [Node.js](https://nodejs.org/) 20 或更高版本。推荐直接使用安装脚本，它会检查版本并在缺失时安装兼容的 Node.js。
+- Windows 可使用 PowerShell 和 `cmd`。Linux 部署脚本面向 Ubuntu/Debian，尚未经过 Linux 实机验证。
+- [Node.js](https://nodejs.org/) 推荐 22 LTS（至少 22.12）。安装脚本会检查并按需安装。
 - 可访问的 TeamSpeak 3 或 TeamSpeak 6 服务器，以及可用的 TeamSpeak 语音端口（通常为 `9987`）。
 - 可以访问音乐服务及其接口；如果要使用个性化推荐、个人歌单、无损音质等功能，需要对应平台的账号及相应权益。
 
 默认占用三个本地端口：Web 控制台 `3000`、网易云音乐接口 `3001`、QQ 音乐接口 `3200`。端口可在 [配置](#配置) 中修改。
 
-## 快速开始
+## Windows 快速开始
 
 ### 1. 首次安装
 
@@ -93,6 +93,76 @@ npm start
 ```
 
 带 `-q` 时使用 QQ 音乐检索，否则使用网易云音乐。在频道发送 `!help` 可以查看当前可用命令；也可以在 Web 控制台的搜索页直接选择歌曲、加入队列或点击播放。
+
+## Linux 部署
+
+以下命令面向 Ubuntu/Debian。请在源码根目录以具有 sudo 权限的普通用户执行。不要将 Windows 的 `node_modules/` 和构建产物上传到服务器。
+
+### 一键安装与开机自启
+
+```bash
+bash scripts/install.sh
+```
+
+脚本安装依赖、构建前后端，将程序安装到 `/opt/tsmusicbot`，并创建和启动 `tsmusicbot` systemd 服务。服务使用执行安装的普通用户身份。再次运行可更新程序，安装目录中的 `data/` 和 `config.json` 会保留。
+
+```bash
+bash scripts/start.sh --service
+sudo systemctl status tsmusicbot
+sudo systemctl restart tsmusicbot
+sudo systemctl stop tsmusicbot
+sudo journalctl -u tsmusicbot -f
+```
+
+### 本地前台部署
+
+无需安装 systemd 服务时，可在源码目录执行。
+
+```bash
+bash scripts/deploy.sh
+bash scripts/start.sh
+```
+
+启动脚本在前台运行，按 `Ctrl+C` 停止。部署脚本会安装系统依赖，按需通过 nvm 安装 Node.js 22，安装 npm 依赖并构建项目。若原生模块安装失败，请检查网络、编译工具和 Node.js 版本后重新部署。
+
+### 手动构建
+
+如需手动安装依赖，可执行以下命令。已有 nvm 时跳过克隆步骤。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates build-essential python3 pkg-config libopus-dev ffmpeg
+git clone --branch v0.40.3 --depth 1 https://github.com/nvm-sh/nvm.git "$HOME/.nvm"
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm install 22
+nvm use 22
+```
+
+在项目根目录构建并启动。
+
+```bash
+npm ci
+npm --prefix web ci
+npm run build
+node -e "require('better-sqlite3')(':memory:').close(); new (require('@discordjs/opus').OpusEncoder)(48000, 2)"
+npm start
+```
+
+### 访问与升级
+
+默认 Web 控制台为 `3000`，网易云和 QQ 音乐接口端口分别为 `3001`、`3200`。TeamSpeak 语音连接通常需要访问服务器的 UDP `9987`。
+
+远程访问建议从本地电脑建立 SSH 隧道，将用户名和服务器地址替换为实际值。
+
+```bash
+ssh -L 3000:127.0.0.1:3000 user@server
+```
+
+打开 [http://localhost:3000](http://localhost:3000) 创建管理员。通过防火墙或云安全组限制上述端口的外部访问。公开控制台时请使用带 HTTPS 和访问限制的可信反向代理。
+
+升级前备份 `/opt/tsmusicbot/data/` 和 `/opt/tsmusicbot/config.json`，停止服务后备份。更新源码并重新运行 `bash scripts/install.sh` 即可更新系统服务。前台部署使用源码目录中的 `data/` 和 `config.json`。
+
 
 ## Web 控制台
 
@@ -242,7 +312,7 @@ teamspeak-music-bot/
 │  ├─ ts-protocol/ TeamSpeak 客户端协议封装
 │  └─ web/         Express API、会话鉴权、限流与 WebSocket
 ├─ web/            Vue 3 + Pinia + Vite 控制台（src/views 为页面）
-├─ scripts/        Windows 安装/启动脚本与依赖下载脚本
+├─ scripts/        Windows 和 Linux 安装、部署与启动脚本
 ├─ docs/           设计与开发记录（本地过程资料，不参与构建）
 ├─ config.json     本机配置（不纳入版本控制）
 └─ data/           运行数据（不纳入版本控制）
