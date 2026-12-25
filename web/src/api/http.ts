@@ -22,7 +22,7 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Prom
       const session = useSession();
       await session.refresh();
       const current = router.currentRoute.value;
-      if (current.name !== 'login' && current.name !== 'first-run') {
+      if (!current.meta.public) {
         await router.replace({ name: 'login', query: { next: current.fullPath } });
       }
     }

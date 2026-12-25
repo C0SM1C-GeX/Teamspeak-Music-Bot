@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAdmin } from "../middleware/requireAdmin.js";
 import type { MusicProvider } from "../../music/provider.js";
 import type { Logger } from "../../logger.js";
 
@@ -182,6 +183,8 @@ export function createMusicRouter(
       res.status(500).json({ error: (err as Error).message });
     }
   });
+
+  router.use("/quality", requireAdmin);
 
   // Get current quality
   router.get("/quality", (_req, res) => {

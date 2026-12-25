@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAdmin } from "../middleware/requireAdmin.js";
 import type { BotManager } from "../../bot/manager.js";
 import type { BotDatabase } from "../../data/database.js";
 import type { Logger } from "../../logger.js";
@@ -11,6 +12,7 @@ export function createPlayerRouter(
 ): Router {
   const router = Router();
 
+  router.use("/:botId/profile", requireAdmin);
   router.use("/:botId", (req, res, next) => {
     const bot = botManager.getBot(req.params.botId);
     if (!bot) {
@@ -40,7 +42,7 @@ export function createPlayerRouter(
         res.status(400).json({ error: "Invalid command" });
         return;
       }
-      const response = await bot.executeCommand(cmd);
+      const response = await bot.executeCommand(cmd, req.user?.username);
       res.json({ message: response });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
@@ -56,7 +58,7 @@ export function createPlayerRouter(
         res.status(400).json({ error: "Invalid command" });
         return;
       }
-      const response = await bot.executeCommand(cmd);
+      const response = await bot.executeCommand(cmd, req.user?.username);
       res.json({ message: response });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
@@ -161,7 +163,16 @@ export function createPlayerRouter(
   router.delete("/:botId/queue/:index", async (req, res) => {
     try {
       const bot = (req as any).bot;
-      const cmd = parseCommand(`!remove ${req.params.index}`, "!")!;
+      const index = Number(req.params.index) - 1;
+      if (!Number.isInteger(index) || index < 0 || index >= bot.getQueueManager().size()) {
+        res.status(400).json({ error: "Invalid queue index" });
+        return;
+      }
+      if (req.query.entryId !== undefined && bot.getQueueManager().entryIdAt(index) !== req.query.entryId) {
+        res.status(409).json({ error: "队列已更新，请重新选择歌曲" });
+        return;
+      }
+      const cmd = parseCommand(`!remove ${index + 1}`, "!")!;
       const response = await bot.executeCommand(cmd);
       res.json({ message: response });
     } catch (err) {
@@ -174,7 +185,7 @@ export function createPlayerRouter(
     try {
       const bot = (req as any).bot;
       const { index } = req.body;
-      if (typeof index !== "number" || index < 0) {
+      if (!Number.isInteger(index) || index < 0) {
         res.status(400).json({ error: "index is required" });
         return;
       }
@@ -184,6 +195,10 @@ export function createPlayerRouter(
       // queue idle.
       if (index >= queue.size()) {
         res.status(400).json({ error: "Invalid queue index" });
+        return;
+      }
+      if (req.body.entryId !== undefined && queue.entryIdAt(index) !== req.body.entryId) {
+        res.status(409).json({ error: "队列已更新，请重新选择歌曲" });
         return;
       }
       bot.getPlayer().stop();
@@ -212,7 +227,7 @@ export function createPlayerRouter(
         `!playlist ${platformFlag(platform)} ${playlistId}`.trim(),
         "!"
       )!;
-      const response = await bot.executeCommand(cmd);
+      const response = await bot.executeCommand(cmd, req.user?.username);
       res.json({ message: response });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
@@ -263,10 +278,8 @@ export function createPlayerRouter(
       }
 
       const queue = bot.getQueueManager();
-      queue.clear();
-      for (const song of queueable) {
-        queue.add({ ...song, platform: provider.platform });
-      }
+      bot.resetQueue();
+      queue.addMany(queueable, req.user?.username);
 
       // Use queue.play() for sequential, or pick random index for random modes
       const mode = queue.getMode();
@@ -284,7 +297,7 @@ export function createPlayerRouter(
       // trackEnd auto-advance because user-initiated playlist plays
       // commonly have long contiguous runs of unplayable songs.
       let started = first ? await bot.resolveAndPlay(first) : false;
-      if (first && !started) {
+      if (first && !started && queue.current() === first) {
         started = await bot.playNext(20);
       }
 
@@ -339,10 +352,8 @@ export function createPlayerRouter(
       }
 
       const queue = bot.getQueueManager();
-      queue.clear();
-      for (const song of queueable) {
-        queue.add({ ...song, platform: provider.platform });
-      }
+      bot.resetQueue();
+      queue.addMany(queueable, req.user?.username);
 
       const mode = queue.getMode();
       let first;
@@ -354,7 +365,7 @@ export function createPlayerRouter(
       }
 
       let started = first ? await bot.resolveAndPlay(first) : false;
-      if (first && !started) {
+      if (first && !started && queue.current() === first) {
         started = await bot.playNext(20);
       }
 
@@ -383,8 +394,8 @@ export function createPlayerRouter(
         return;
       }
       const queue = bot.getQueueManager();
-      queue.clear();
-      queue.add(song);
+      bot.resetQueue();
+      queue.add(song, req.user?.username);
       queue.play();
 
       bot.getPlayer().resetFailures();
@@ -400,68 +411,16 @@ export function createPlayerRouter(
     }
   });
 
-  // Insert a single song to play right after the current one.
-  // If nothing is playing, behaves like /play-song (start immediately).
-  router.post("/:botId/play-next-song", async (req, res) => {
+  router.post(["/:botId/play-next-song", "/:botId/add-song"], async (req, res) => {
     try {
       const bot = (req as any).bot;
       const { song } = req.body;
-      if (!song || !song.id || !song.platform) {
+      if (!song?.id || !["netease", "qq"].includes(song.platform)) {
         res.status(400).json({ error: "song object with id and platform is required" });
         return;
       }
-      const queue = bot.getQueueManager();
-      const wasIdle = bot.getPlayer().getState() === "idle";
-      // Capture the slot addNext WILL insert at, before mutating the queue.
-      // addNext pushes when currentIndex<0 (slot = size); otherwise splices
-      // at currentIndex+1. Using size-1 after addNext was wrong when the
-      // queue had stale currentIndex>=0 while the player was idle (e.g.,
-      // after natural track end without queue.clear()).
-      const insertedAt =
-        queue.getCurrentIndex() < 0 ? queue.size() : queue.getCurrentIndex() + 1;
-      queue.addNext(song);
-
-      if (wasIdle) {
-        // Promote the just-added song to current and start it.
-        queue.playAt(insertedAt);
-        bot.getPlayer().resetFailures();
-        const ok = await bot.resolveAndPlay(queue.current()!);
-        if (!ok) {
-          res.json({ ok: false, message: `无法播放「${song.name || song.id}」（区域/版权限制）` });
-          return;
-        }
-        res.json({ ok: true, message: `正在播放：${song.name || 'Unknown'} - ${song.artist || 'Unknown'}` });
-        return;
-      }
-
-      res.json({ ok: true, message: `已加入下一首：${song.name || 'Unknown'} - ${song.artist || 'Unknown'}` });
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
-
-  router.post("/:botId/add-song", async (req, res) => {
-    try {
-      const bot = (req as any).bot;
-      const { song } = req.body;
-      if (!song || !song.id || !song.platform) {
-        res.status(400).json({ error: "song object with id and platform is required" });
-        return;
-      }
-      const queue = bot.getQueueManager();
-      const wasIdle = bot.getPlayer().getState() === "idle";
-      queue.add(song);
-
-      // If nothing was playing, start this newly-added song immediately.
-      if (wasIdle) {
-        queue.playAt(queue.size() - 1);
-        bot.getPlayer().resetFailures();
-        await bot.resolveAndPlay(queue.current()!);
-        res.json({ message: `Now playing: ${song.name || 'Unknown'} - ${song.artist || 'Unknown'}` });
-        return;
-      }
-
-      res.json({ message: `Added to queue: ${song.name || 'Unknown'} - ${song.artist || 'Unknown'} (position ${queue.size()})` });
+      const next = req.path.endsWith("/play-next-song");
+      res.json(await bot.enqueue(song, req.user?.username, next));
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -476,22 +435,7 @@ export function createPlayerRouter(
         platform === "qq" ? "qq" : "netease"
       );
 
-      const song = await provider.getSongDetail(songId);
-      if (!song) {
-        res.json({ message: "Song not found" });
-        return;
-      }
-
-      const queue = bot.getQueueManager();
-      queue.add({ ...song, platform: provider.platform });
-
-      // If nothing is playing, start the first song
-      if (bot.getPlayer().getState() === "idle") {
-        const first = queue.play();
-        if (first) await bot.resolveAndPlay(first);
-      }
-
-      res.json({ message: `Added: ${song.name} - ${song.artist} (position ${queue.size()})` });
+      res.json(await bot.enqueue(provider.getSongDetail(songId), req.user?.username));
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }

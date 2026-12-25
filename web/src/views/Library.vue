@@ -62,7 +62,7 @@
           :active="store.currentSong?.id === song.id"
           @play="store.play(song.name, song.platform)"
           @playNext="store.playNextSong(song)"
-          @add="store.addToQueue(song.name, song.platform)"
+          @add="store.addSong(song)"
         />
       </div>
       <div v-else class="inline-empty" role="status">
@@ -74,8 +74,11 @@
     <div v-if="!historyLoading && userAvailable.length === 0 && history.length === 0 && !historyError" class="unified-empty">
       <span class="empty-icon"><Icon icon="mdi:music-box-outline" /></span>
       <h2>音乐库还是空的</h2>
-      <p>登录网易云音乐或 QQ 音乐后，这里会显示你的歌单和播放记录。</p>
-      <RouterLink to="/settings?section=music" class="btn-secondary">前往音乐账号设置</RouterLink>
+      <template v-if="isAdmin">
+        <p>登录网易云音乐或 QQ 音乐后，这里会显示你的歌单和播放记录。</p>
+        <RouterLink to="/settings?section=music" class="btn-secondary">前往音乐账号设置</RouterLink>
+      </template>
+      <p v-else>管理员登录音乐服务后，这里会显示共享歌单。</p>
     </div>
   </div>
 </template>
@@ -89,7 +92,9 @@ import { loadTabSource, saveTabSource } from '../stores/sourceTabs.js';
 import CoverArt from '../components/CoverArt.vue';
 import SongCard from '../components/SongCard.vue';
 import SourceTabs from '../components/SourceTabs.vue';
+import { useSession } from '../composables/useSession.js';
 
+const { isAdmin } = useSession();
 const store = usePlayerStore();
 
 const history = ref<Song[]>([]);

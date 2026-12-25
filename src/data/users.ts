@@ -90,13 +90,13 @@ export function createUserStore(db: Database.Database): UserStore {
       const id = randomUUID();
       const now = Date.now();
       const run = db.transaction(() => {
-        const count = (countStmt.get() as { n: number }).n;
+        const count = (countAdminsStmt.get() as { n: number }).n;
         if (count !== 0) return null;
         try {
           insertStmt.run(id, username, hash, now, now, "admin");
         } catch (err) {
           if (err && typeof err === "object" && (err as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") {
-            return null;
+            throw new UsernameTakenError(username);
           }
           throw err;
         }

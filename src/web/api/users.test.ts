@@ -81,6 +81,17 @@ describe("users router", () => {
     expect(res.status).toBe(409);
   });
 
+  it("uses the same password limits for member creation and reset", async () => {
+    const create = (password: string) => request(app).post("/api/users")
+      .set("Cookie", aliceCookie).send({ username: "charlie", password });
+    await create("bad|password").expect(400);
+    await create("ABCdef").expect(201);
+    const reset = (newPassword: string) => request(app).post(`/api/users/${bobId}/reset-password`)
+      .set("Cookie", aliceCookie).send({ newPassword });
+    await reset("12345678901234567").expect(400);
+    await reset("abc_12").expect(204);
+  });
+
   it("POST / returns 400 on invalid input", async () => {
     const res = await request(app)
       .post("/api/users")

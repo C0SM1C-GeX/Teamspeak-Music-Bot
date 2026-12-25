@@ -10,6 +10,14 @@ export interface Song {
   duration: number;
   coverUrl: string;
   platform: Source;
+  requestedBy?: string;
+}
+
+export interface QueueItem extends Song {
+  entryId: string;
+  requestedAt: number;
+  pending: boolean;
+  priority: boolean;
 }
 
 export type Source = 'netease' | 'qq';
@@ -22,6 +30,7 @@ export interface BotStatus {
   paused: boolean;
   currentSong: Song | null;
   queueSize: number;
+  currentIndex: number;
   volume: number;
   playMode: string;
   elapsed?: number;
@@ -50,9 +59,10 @@ function defaultTiming(): TimingState {
 export const usePlayerStore = defineStore('player', {
   state: () => ({
     bots: [] as BotStatus[],
+    botsLoaded: false,
     activeBotId: null as string | null,
     /** Per-bot queues keyed by botId */
-    queues: {} as Record<string, Song[]>,
+    queues: {} as Record<string, QueueItem[]>,
     /** Per-bot timing state keyed by botId */
     timings: {} as Record<string, TimingState>,
     // Home page cache, split by source
@@ -60,6 +70,7 @@ export const usePlayerStore = defineStore('player', {
     dailySongs:         { netease: [] as Song[],         qq: [] as Song[] },
     userPlaylists:      { netease: [] as PlaylistItem[], qq: [] as PlaylistItem[] },
     authStatus: { netease: false, qq: false },
+    authStatusLoaded: false,
     lastFetchTime: 0,
 
     // Transient notification for surfacing failures (e.g., "song not playable")
@@ -81,7 +92,7 @@ export const usePlayerStore = defineStore('player', {
       return this.activeBot?.paused ?? false;
     },
     /** Queue for the currently active bot */
-    queue(): Song[] {
+    queue(): QueueItem[] {
       const botId = this.activeBotId ?? this.bots[0]?.id;
       if (!botId) return [];
       return this.queues[botId] ?? [];
@@ -166,7 +177,7 @@ export const usePlayerStore = defineStore('player', {
       delete this.timings[botId];
     },
 
-    setQueue(botId: string, queue: Song[]) {
+    setQueue(botId: string, queue: QueueItem[]) {
       this.queues[botId] = queue;
     },
 
@@ -188,11 +199,13 @@ export const usePlayerStore = defineStore('player', {
       }
     },
 
-    async fetchBots() {
-      const res = await axios.get('/api/bot');
+    async fetchBots(signal?: AbortSignal) {
+      const res = await axios.get('/api/bot', { signal });
+      if (!Array.isArray(res.data?.bots)) throw new Error('机器人列表格式错误');
       this.bots = res.data.bots;
-      if (!this.activeBotId && this.bots.length > 0) {
-        this.activeBotId = this.bots[0].id;
+      this.botsLoaded = true;
+      if (!this.bots.some(bot => bot.id === this.activeBotId)) {
+        this.activeBotId = this.bots[0]?.id ?? null;
       }
       // Sync elapsed from each bot's status
       for (const bot of this.bots) {
@@ -222,21 +235,19 @@ export const usePlayerStore = defineStore('player', {
     },
 
     async fetchQueue() {
-      if (!this.activeBotId) return;
-      try {
-        const res = await axios.get(`/api/player/${this.activeBotId}/queue`);
-        this.queues[this.activeBotId] = res.data.queue ?? [];
-      } catch {
-        // ignore
-      }
+      if (this.activeBotId) await this.fetchQueueForBot(this.activeBotId);
     },
 
     async fetchQueueForBot(botId: string) {
+      // Ignore an older HTTP snapshot if a live update arrived during the fetch.
+      const previous = this.queues[botId];
       try {
         const res = await axios.get(`/api/player/${botId}/queue`);
-        this.queues[botId] = res.data.queue ?? [];
+        if (this.queues[botId] !== previous || !this.bots.some(bot => bot.id === botId)) return;
+        this.setQueue(botId, res.data.queue ?? []);
+        if (res.data.status) this.updateBotStatus(botId, res.data.status);
       } catch {
-        // ignore
+        // Keep the last known queue when offline.
       }
     },
 
@@ -250,9 +261,9 @@ export const usePlayerStore = defineStore('player', {
       setTimeout(() => this.syncElapsed(), 500);
     },
 
-    async playAtIndex(index: number) {
+    async playAtIndex(index: number, entryId: string) {
       if (!this.activeBotId) return;
-      await axios.post(`/api/player/${this.activeBotId}/play-at`, { index });
+      await axios.post(`/api/player/${this.activeBotId}/play-at`, { index, entryId });
       this._setTiming(this.activeBotId, { serverElapsed: 0 });
       this._syncAfterAction();
     },
@@ -307,7 +318,12 @@ export const usePlayerStore = defineStore('player', {
 
     async addSong(song: Song) {
       if (!this.activeBotId) return;
-      await axios.post(`/api/player/${this.activeBotId}/add-song`, { song });
+      try {
+        const res = await axios.post(`/api/player/${this.activeBotId}/add-song`, { song });
+        if (res.data?.message) this.notify(res.data.message, res.data.ok === false ? 'error' : 'info');
+      } catch (err) {
+        this.notify(getApiErrorMessage(err, '加入队列失败'), 'error');
+      }
     },
 
     async playPlaylist(playlistId: string, platform = 'netease') {
@@ -396,6 +412,7 @@ export const usePlayerStore = defineStore('player', {
     },
 
     async fetchHomeData() {
+      this.authStatusLoaded = false;
       // Always check auth status first — if it changed since the cached
       // fetch (e.g., user logged in/out as a different account), the
       // cached playlists belong to a different user and we MUST refetch.
@@ -411,6 +428,7 @@ export const usePlayerStore = defineStore('player', {
         newAuth.netease !== this.authStatus.netease || newAuth.qq !== this.authStatus.qq;
       this.authStatus.netease = newAuth.netease;
       this.authStatus.qq = newAuth.qq;
+      this.authStatusLoaded = neAuthRes.status === 'fulfilled' && qqAuthRes.status === 'fulfilled';
 
       // Cache hit only if auth is unchanged AND within TTL.
       if (

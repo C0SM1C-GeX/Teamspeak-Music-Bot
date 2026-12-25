@@ -30,6 +30,10 @@ describe("bot router TeamSpeak nickname validation", () => {
     );
     app = express();
     app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = { id: "admin", username: "owner", role: "admin" };
+      next();
+    });
     app.use(
       "/api/bot",
       createBotRouter(manager, config, "", logger, botDb, avatarStore),

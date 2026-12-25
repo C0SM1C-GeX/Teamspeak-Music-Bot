@@ -22,39 +22,40 @@ const router = createRouter({
     { path: '/lyrics', name: 'lyrics', component: () => import('../views/Lyrics.vue') },
     { path: '/history', name: 'history', component: () => import('../views/History.vue') },
     { path: '/settings', name: 'settings', component: () => import('../views/Settings.vue') },
-    { path: '/setup', name: 'setup', component: () => import('../views/Setup.vue') },
+    { path: '/setup', redirect: { name: 'home' } },
     { path: '/bot/:id', name: 'bot', component: () => import('../views/BotRedirect.vue') },
 
-    // Auth views
-    { path: '/login', name: 'login', component: () => import('../views/Login.vue'), meta: { public: true } },
-    { path: '/first-run', name: 'first-run', component: () => import('../views/FirstRunSetup.vue'), meta: { public: true } },
+    ...['login', 'register', 'first-run'].map(name => ({
+      path: '/' + name, name,
+      component: () => import('../views/Login.vue'),
+      meta: { public: true },
+    })),
+    { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
   ],
 });
-
-const PUBLIC_NAMES = new Set(['login', 'first-run']);
 
 router.beforeEach(async (to) => {
   const session = useSession();
   if (!session.ready.value) {
-    await session.refresh();
-  }
-
-  if (session.needsSetup.value && to.name !== 'first-run') {
-    return { name: 'first-run' };
-  }
-  if (!session.needsSetup.value && to.name === 'first-run') {
-    return { name: 'home' };
-  }
-
-  if (PUBLIC_NAMES.has(to.name as string)) {
-    if (to.name === 'login' && session.isAuthenticated.value) {
-      return { name: 'home' };
+    try {
+      await session.refresh();
+    } catch {
+      return false;
     }
-    return true;
   }
 
+  if (session.needsSetup.value) {
+    return to.name === 'first-run' || { name: 'first-run' };
+  }
+  if (to.meta.public) {
+    if (session.isAuthenticated.value) return { name: 'home' };
+    return to.name === 'first-run' ? { name: 'login' } : true;
+  }
   if (!session.isAuthenticated.value) {
     return { name: 'login', query: { next: to.fullPath } };
+  }
+  if (to.name === 'settings' && !session.isAdmin.value && Object.keys(to.query).length) {
+    return { name: 'settings' };
   }
   return true;
 });

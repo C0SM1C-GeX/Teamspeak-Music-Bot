@@ -3,7 +3,7 @@
     <header class="page-heading">
       <p class="eyebrow">控制台</p>
       <h1>设置</h1>
-      <p class="page-lead">管理账户、机器人、音乐服务和成员权限。</p>
+      <p class="page-lead">{{ session.isAdmin.value ? '管理账户、机器人、音乐服务和成员权限。' : '管理个人账户和登录密码。' }}</p>
     </header>
 
     <div class="settings-layout">
@@ -91,12 +91,13 @@
                   class="text-input"
                   type="password"
                   autocomplete="new-password"
-                  minlength="8"
+                  :minlength="PASSWORD_MIN"
+                  :maxlength="PASSWORD_MAX"
                   required
                   aria-describedby="own-new-password-hint"
                   @input="clearOwnPwFeedback"
                 />
-                <p id="own-new-password-hint" class="field-hint">至少 8 位。</p>
+                <PasswordHint id="own-new-password-hint" :password="ownPw.new" :confirm="ownPw.confirm" />
               </div>
               <div class="field">
                 <label for="own-confirm-password">确认新密码</label>
@@ -106,7 +107,8 @@
                   class="text-input"
                   type="password"
                   autocomplete="new-password"
-                  minlength="8"
+                  :minlength="PASSWORD_MIN"
+                  :maxlength="PASSWORD_MAX"
                   required
                   @input="clearOwnPwFeedback"
                 />
@@ -129,7 +131,7 @@
         </section>
 
         <!-- Bots -->
-        <section id="bots" class="settings-card" aria-labelledby="bots-title">
+        <section v-if="session.isAdmin.value" id="bots" class="settings-card" aria-labelledby="bots-title">
           <div class="section-heading heading-with-action">
             <div>
               <h2 id="bots-title">机器人</h2>
@@ -284,10 +286,13 @@
         </section>
 
         <!-- Music services -->
-        <section id="music" class="settings-card" aria-labelledby="music-title">
+        <section v-if="session.isAdmin.value" id="music" class="settings-card" aria-labelledby="music-title">
           <div class="section-heading">
-            <h2 id="music-title">音乐服务</h2>
-            <p>登录网易云音乐或 QQ 音乐账号，并设置默认音质。</p>
+            <h2 id="music-title" tabindex="-1">音乐服务</h2>
+            <p v-if="firstBotCreated && !neteaseAuth.loggedIn && !qqAuth.loggedIn" role="status">
+              机器人已创建。请选择网易云音乐或 QQ 音乐，扫码或使用 Cookie 登录。登录后回到「机器人」启动它。
+            </p>
+            <p v-else>登录网易云音乐或 QQ 音乐账号，并设置默认音质。</p>
           </div>
 
           <div v-if="musicActionError" class="inline-error" role="alert">
@@ -614,7 +619,7 @@
         </section>
 
         <!-- Playback behaviour -->
-        <section id="playback" class="settings-card" aria-labelledby="playback-title">
+        <section v-if="session.isAdmin.value" id="playback" class="settings-card" aria-labelledby="playback-title">
           <div class="section-heading">
             <h2 id="playback-title">播放行为</h2>
             <p>机器人空闲时的处理方式与现有命令入口。</p>
@@ -775,8 +780,10 @@
                   class="text-input"
                   type="password"
                   autocomplete="new-password"
-                  minlength="8"
-                  placeholder="至少 8 位"
+                  :minlength="PASSWORD_MIN"
+                  :maxlength="PASSWORD_MAX"
+                  :placeholder="`${PASSWORD_MIN}–${PASSWORD_MAX} 位`"
+                  aria-describedby="new-member-password-hint"
                   required
                   @input="clearUserMutationError"
                 />
@@ -793,6 +800,7 @@
                 {{ creatingUser ? '正在创建…' : '添加成员' }}
               </button>
             </form>
+            <PasswordHint id="new-member-password-hint" :password="newUser.password" />
           </div>
         </section>
 
@@ -847,7 +855,7 @@
     </div>
 
     <!-- Bot create/edit dialog -->
-    <Teleport to="body">
+    <Teleport v-if="session.isAdmin.value" to="body">
       <div
         v-if="botModal.open"
         class="modal-backdrop"
@@ -1001,7 +1009,7 @@
     </Teleport>
 
     <!-- Reset member password dialog -->
-    <Teleport to="body">
+    <Teleport v-if="session.isAdmin.value" to="body">
       <div
         v-if="resetTarget"
         class="modal-backdrop"
@@ -1045,10 +1053,12 @@
                   class="text-input"
                   type="password"
                   autocomplete="new-password"
+                  :minlength="PASSWORD_MIN"
+                  :maxlength="PASSWORD_MAX"
                   aria-describedby="reset-member-password-hint"
                   @input="resetError = ''"
                 />
-                <p id="reset-member-password-hint" class="field-hint">至少 8 位。</p>
+                <PasswordHint id="reset-member-password-hint" :password="resetPassword" />
               </div>
               <p v-if="resetError" class="inline-error" role="alert">
                 <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
@@ -1069,6 +1079,20 @@
     </Teleport>
 
     <ConfirmDialog
+      v-if="session.isAdmin.value"
+      :open="showMusicGuide"
+      title="机器人已创建，接下来登录音源"
+      message="选择网易云音乐或 QQ 音乐，扫码或使用 Cookie 登录。你也可以稍后在首页继续。"
+      confirm-label="登录音源"
+      cancel-label="稍后再说"
+      tone="primary"
+      icon="mdi:music-note-outline"
+      @cancel="showMusicGuide = false"
+      @confirm="goToMusic"
+    />
+
+    <ConfirmDialog
+      v-if="session.isAdmin.value"
       :open="confirmDialog.open"
       :title="confirmDialog.title"
       :message="confirmDialog.message"
@@ -1092,6 +1116,8 @@ import { useSession } from '../composables/useSession.js';
 import { usePlayerStore, type BotStatus } from '../stores/player.js';
 import { getApiErrorMessage } from '../utils/apiError.js';
 import { getTsNicknameError } from '../utils/tsNickname.js';
+import PasswordHint from '../components/PasswordHint.vue';
+import { isValidPassword, hasUnsupportedCharacter, PASSWORD_HINT, PASSWORD_MIN, PASSWORD_MAX } from '../../../src/shared/consolePassword.js';
 
 const store = usePlayerStore();
 const session = useSession();
@@ -1104,9 +1130,9 @@ type QrStatus = 'waiting' | 'scanned' | 'confirmed' | 'expired';
 
 const NAV_ITEMS: ReadonlyArray<{ id: SectionId; label: string; icon: string; adminOnly?: boolean }> = [
   { id: 'account', label: '账户', icon: 'mdi:account-circle-outline' },
-  { id: 'bots', label: '机器人', icon: 'mdi:robot-outline' },
-  { id: 'music', label: '音乐服务', icon: 'mdi:music-note-outline' },
-  { id: 'playback', label: '播放行为', icon: 'mdi:play-circle-outline' },
+  { id: 'bots', label: '机器人', icon: 'mdi:robot-outline', adminOnly: true },
+  { id: 'music', label: '音乐服务', icon: 'mdi:music-note-outline', adminOnly: true },
+  { id: 'playback', label: '播放行为', icon: 'mdi:play-circle-outline', adminOnly: true },
   { id: 'members', label: '成员', icon: 'mdi:account-group-outline', adminOnly: true },
   { id: 'audit', label: '审计日志', icon: 'mdi:clipboard-text-clock-outline', adminOnly: true },
 ];
@@ -1192,6 +1218,15 @@ async function acceptConfirm() {
 /* -------------------------------------------------------------------------- */
 
 const botsLoading = ref(false);
+const firstBotCreated = ref(false);
+const showMusicGuide = ref(false);
+
+async function goToMusic() {
+  showMusicGuide.value = false;
+  if (route.query.section === 'music') scrollToSection('music');
+  else await router.replace({ name: 'settings', query: { section: 'music' } });
+  document.getElementById('music-title')?.focus({ preventScroll: true });
+}
 const botsLoadError = ref('');
 const openBotMenuId = ref<string | null>(null);
 
@@ -1381,6 +1416,7 @@ async function saveBot() {
   botModal.saving = true;
   try {
     if (botModal.mode === 'create') {
+      const firstBot = store.botsLoaded && store.bots.length === 0;
       const res = await axios.post('/api/bot', {
         name,
         serverAddress,
@@ -1398,8 +1434,13 @@ async function saveBot() {
         }
       }
       botModal.open = false;
+      if (firstBot && !neteaseAuth.loggedIn && !qqAuth.loggedIn && route.name === 'settings') {
+        firstBotCreated.value = true;
+        showMusicGuide.value = true;
+      } else {
+        store.notify('机器人已创建', 'info');
+      }
       await refreshBots(true);
-      store.notify('机器人已创建', 'info');
     } else {
       if (!botModal.botId) return;
       await axios.put(`/api/bot/${botModal.botId}`, {
@@ -1831,10 +1872,7 @@ async function onChangeOwnPassword() {
     ownPwError.value = '两次输入的新密码不一致，请重新确认。';
     return;
   }
-  if (ownPw.new.length < 8) {
-    ownPwError.value = '新密码至少 8 位。';
-    return;
-  }
+  if (!isValidPassword(ownPw.new)) return;
   changingOwnPw.value = true;
   try {
     const res = await fetch('/api/session/change-password', {
@@ -1963,6 +2001,7 @@ function onToggleRole(user: UserListEntry) {
 
 async function onCreateUser() {
   if (creatingUser.value) return;
+  if (!isValidPassword(newUser.password)) return;
   userMutationError.value = '';
   creatingUser.value = true;
   try {
@@ -2025,8 +2064,8 @@ function closeResetModal() {
 async function onConfirmReset() {
   const target = resetTarget.value;
   if (!target || resettingPw.value) return;
-  if (resetPassword.value.length < 8) {
-    resetError.value = '新密码至少 8 位。';
+  if (!isValidPassword(resetPassword.value)) {
+    resetError.value = hasUnsupportedCharacter(resetPassword.value) ? '' : PASSWORD_HINT;
     return;
   }
   resettingPw.value = true;
@@ -2123,11 +2162,15 @@ onMounted(() => {
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('keydown', onDocumentKeydown);
 
-  void refreshBots();
-  void checkAuthStatus();
-  void loadQuality();
-  void loadIdleTimeout();
   if (session.isAdmin.value) {
+    void refreshBots().then(() => {
+      if (route.name !== 'settings' || route.query.create !== '1' || !session.isAdmin.value) return;
+      void router.replace({ name: 'settings', query: { section: 'bots' } });
+      if (!botsLoadError.value && store.bots.length === 0) openCreateBot();
+    });
+    void checkAuthStatus();
+    void loadQuality();
+    void loadIdleTimeout();
     void loadUsers();
     void loadAudit();
   }

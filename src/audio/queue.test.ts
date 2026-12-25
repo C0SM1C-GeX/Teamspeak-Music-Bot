@@ -21,6 +21,58 @@ describe("PlayQueue", () => {
     queue = new PlayQueue();
   });
 
+  describe("chronological requests", () => {
+    it.each([PlayMode.Sequential, PlayMode.Loop])("keeps all requests in arrival order in %s", mode => {
+      queue.setMode(mode);
+      queue.addMany([makeSong("A1"), makeSong("A2"), makeSong("A3")], "甲", 100);
+      queue.play();
+      queue.add(makeSong("B1"), "乙", 101);
+      queue.add(makeSong("B2"), "乙", 101);
+      expect(queue.add(makeSong("C1"), "丙", 101)).toBe(5);
+      const pending = queue.items().filter(s => s.pending);
+      expect(pending.map(s => s.id)).toEqual(["A2", "A3", "B1", "B2", "C1"]);
+      expect(pending.map(s => s.requestedAt)).toEqual([100, 100, 101, 101, 101]);
+      expect(pending.map(s => s.requestedBy)).toEqual(["甲", "甲", "乙", "乙", "丙"]);
+      expect(pending.map(() => queue.next()?.id)).toEqual(pending.map(s => s.id));
+    });
+
+    it("leaves the ordinary playlist in order after a manual next request", () => {
+      queue.addMany([makeSong("A1"), makeSong("A2")], "甲");
+      queue.play();
+      queue.add(makeSong("B1"), "乙");
+      queue.addNext(makeSong("X"), "丙");
+      queue.add(makeSong("B2"), "乙");
+      expect(queue.next()?.id).toBe("X");
+      expect(queue.items()[1].priority).toBe(false);
+      expect(queue.items().filter(s => s.pending).map(s => s.id)).toEqual(["A2", "B1", "B2"]);
+    });
+
+    it("keeps duplicate recordings distinct across removal and history navigation", () => {
+      const song = makeSong("same");
+      queue.addMany([song, song], "甲");
+      queue.add(song, "乙");
+      queue.playAt(2);
+      const third = queue.items()[2].entryId;
+      queue.playAt(0);
+      queue.remove(1);
+      queue.prev();
+      expect(queue.getCurrentIndex()).toBe(1);
+      expect(queue.items()[1].entryId).toBe(third);
+    });
+
+    it.each([PlayMode.Random, PlayMode.RandomLoop])("shows unplayed candidates in request order in %s", mode => {
+      queue.setMode(mode);
+      queue.addMany([makeSong("A1"), makeSong("A2")], "甲");
+      queue.playAt(1);
+      queue.add(makeSong("B"), "乙");
+      queue.addNext(makeSong("X"), "甲");
+      expect(queue.next()?.id).toBe("X");
+      expect(queue.items().filter(s => s.pending).map(s => s.id)).toEqual(["A1", "B"]);
+      queue.setMode(PlayMode.Sequential);
+      expect(queue.items().filter(s => s.pending).map(s => s.id)).toEqual(["B"]);
+    });
+  });
+
   it("starts empty", () => {
     expect(queue.isEmpty()).toBe(true);
     expect(queue.current()).toBeNull();

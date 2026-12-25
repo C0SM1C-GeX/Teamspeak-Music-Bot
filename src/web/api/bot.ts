@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAdmin } from "../middleware/requireAdmin.js";
 import type { BotManager } from "../../bot/manager.js";
 import type { BotConfig } from "../../data/config.js";
 import { saveConfig } from "../../data/config.js";
@@ -22,6 +23,10 @@ export function createBotRouter(
     res.json({ bots });
   });
 
+  router.get("/settings", requireAdmin, (_req, res) => {
+    res.json({ idleTimeoutMinutes: config.idleTimeoutMinutes ?? 0 });
+  });
+
   router.get("/:id", (req, res) => {
     const bot = botManager.getBot(req.params.id);
     if (!bot) {
@@ -30,6 +35,8 @@ export function createBotRouter(
     }
     res.json(bot.getStatus());
   });
+
+  router.use(requireAdmin);
 
   // Get saved config for a bot
   router.get("/:id/config", (req, res) => {
@@ -199,11 +206,6 @@ export function createBotRouter(
     }
   });
   
-  // GET /api/bot/settings — 读取全局 bot 行为设置
-  router.get("/settings", (_req, res) => {
-    res.json({ idleTimeoutMinutes: config.idleTimeoutMinutes ?? 0 });
-  });
-
   // POST /api/bot/settings — 保存全局 bot 行为设置
   router.post("/settings", (req, res) => {
     const { idleTimeoutMinutes } = req.body;

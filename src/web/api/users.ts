@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { isValidPassword } from "../../shared/consolePassword.js";
 import type { Logger } from "../../logger.js";
 import type { UserStore } from "../../data/users.js";
 import { UsernameTakenError } from "../../data/users.js";
@@ -8,10 +9,6 @@ import { extractSessionToken } from "../auth/validateSession.js";
 
 function isValidUsername(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9_\-.]{3,32}$/.test(v);
-}
-
-function isValidPassword(v: unknown): v is string {
-  return typeof v === "string" && v.length >= 8 && v.length <= 200;
 }
 
 export function createUsersRouter(

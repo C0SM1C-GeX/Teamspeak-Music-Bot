@@ -25,6 +25,7 @@ export function useWebSocket() {
         case 'init':
           for (const bot of data.bots) {
             store.updateBotStatus(bot.id, bot);
+            if (store.queues[bot.id]) store.fetchQueueForBot(bot.id);
           }
           break;
         case 'stateChange':
@@ -79,7 +80,13 @@ export function useWebSocket() {
 
   function disconnect() {
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    ws?.close();
+    reconnectTimer = null;
+    if (ws) {
+      ws.onclose = ws.onmessage = ws.onerror = ws.onopen = null;
+      ws.close();
+      ws = null;
+    }
+    connected.value = false;
   }
 
   onUnmounted(disconnect);

@@ -75,7 +75,7 @@ export function createWebServer(options: WebServerOptions): WebServer {
 
   // ─── Public routes (no auth, no CSRF) ───────────────────────────────────
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", version: "0.1.0" });
+    res.json({ status: "ok", version: "0.2.0" });
   });
 
   app.get("/api/config/public-url", (_req, res) => {
@@ -90,6 +90,7 @@ export function createWebServer(options: WebServerOptions): WebServer {
   const setupLimit = createRateLimit({ capacity: 3, refillPerSec: 3 / 60 });
   app.use("/api/session/login", loginLimit);
   app.use("/api/session/setup", setupLimit);
+  app.use("/api/session/register", csrfOriginCheck, createRateLimit({ capacity: 3, refillPerSec: 3 / 60 }));
 
   app.use("/api/session", createSessionRouter(users, sessions, audit, logger));
 

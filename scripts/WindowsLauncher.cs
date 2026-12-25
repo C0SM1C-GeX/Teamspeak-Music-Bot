@@ -12,6 +12,25 @@ internal static class WindowsLauncher
 {
     const string Marker = ".tsmusicbot-build";
 
+    // Files in a newly extracted build can briefly be held open on Windows.
+    static void MoveBuild(string source, string destination)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { Directory.Move(source, destination); return; }
+            catch (UnauthorizedAccessException)
+            {
+                if (attempt >= 10 || Directory.Exists(destination)) throw;
+            }
+            catch (IOException ex)
+            {
+                int code = ex.HResult & 0xffff;
+                if (attempt >= 10 || (code != 5 && code != 32 && code != 33)) throw;
+            }
+            System.Threading.Thread.Sleep(400);
+        }
+    }
+
     static void Deploy(string home, string app)
     {
         var assembly = Assembly.GetExecutingAssembly();
@@ -39,11 +58,11 @@ internal static class WindowsLauncher
             File.WriteAllText(Path.Combine(stage, Marker), build);
 
             // Keep the last working build until the new one is fully extracted.
-            if (Directory.Exists(app)) Directory.Move(app, backup);
-            try { Directory.Move(stage, app); }
+            if (Directory.Exists(app)) MoveBuild(app, backup);
+            try { MoveBuild(stage, app); }
             catch
             {
-                if (Directory.Exists(backup)) Directory.Move(backup, app);
+                if (Directory.Exists(backup)) MoveBuild(backup, app);
                 throw;
             }
             if (Directory.Exists(backup)) RemoveTemporaryDirectory(backup);

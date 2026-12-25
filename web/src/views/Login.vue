@@ -7,9 +7,11 @@
       </div>
 
       <header class="auth-heading">
-        <p class="auth-kicker">管理控制台</p>
-        <h1>登录</h1>
-        <p class="auth-hint">使用已分配的控制台账号继续。</p>
+        <p class="auth-kicker">{{ firstRun ? '首次使用' : '音乐控制台' }}</p>
+        <h1>{{ title }}</h1>
+        <p v-if="firstRun" class="auth-hint">创建首位管理员，随后配置机器人和音乐服务。</p>
+        <p v-else-if="creating" class="auth-hint">注册后即可选择机器人、点歌和控制播放。</p>
+        <p v-else class="auth-hint">使用控制台账号登录。</p>
       </header>
 
       <label class="field">
@@ -18,20 +20,32 @@
           v-model="username"
           type="text"
           autocomplete="username"
-          placeholder="请输入用户名"
+          :placeholder="creating ? '设置用户名' : '请输入用户名'"
+          :maxlength="creating ? 32 : undefined"
           autofocus
           required
         />
+        <span v-if="creating" class="field-hint">3–32 位，可使用英文字母、数字、下划线、短横线和点。</span>
       </label>
       <label class="field">
         <span>密码</span>
         <input
           v-model="password"
           type="password"
-          autocomplete="current-password"
-          placeholder="请输入密码"
+          :autocomplete="creating ? 'new-password' : 'current-password'"
+          :placeholder="creating ? `设置 ${PASSWORD_MIN}–${PASSWORD_MAX} 位密码` : '请输入密码'"
+          :minlength="creating ? PASSWORD_MIN : undefined"
+          :maxlength="creating ? PASSWORD_MAX : undefined"
+          :aria-describedby="creating ? 'password-hint' : undefined"
           required
         />
+        <PasswordHint v-if="creating" id="password-hint" :password="password" :confirm="confirm" />
+      </label>
+
+      <label v-if="creating" class="field">
+        <span>确认密码</span>
+        <input v-model="confirm" type="password" autocomplete="new-password"
+          placeholder="再次输入密码" :minlength="PASSWORD_MIN" :maxlength="PASSWORD_MAX" required />
       </label>
 
       <p v-if="error" class="auth-error" role="alert">
@@ -41,8 +55,13 @@
 
       <button type="submit" class="auth-submit" :disabled="loading">
         <Icon v-if="loading" icon="mdi:loading" class="spin" aria-hidden="true" />
-        {{ loading ? '正在登录…' : '登录' }}
+        {{ loading ? '正在提交…' : firstRun ? '创建管理员账号' : creating ? '注册并登录' : '登录' }}
       </button>
+      <p v-if="!firstRun" class="auth-switch">
+        {{ creating ? '已有账号？' : '还没有账号？' }}
+        <RouterLink v-if="creating" to="/login">返回登录</RouterLink>
+        <RouterLink v-else to="/register">注册普通用户</RouterLink>
+      </p>
     </form>
   </main>
 </template>
@@ -52,26 +71,46 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { useSession } from '../composables/useSession.js';
+import PasswordHint from '../components/PasswordHint.vue';
+import { isValidPassword, PASSWORD_MIN, PASSWORD_MAX } from '../../../src/shared/consolePassword.js';
 
+const route = useRoute();
+const firstRun = route.name === 'first-run';
+const creating = route.name !== 'login';
+const title = firstRun ? '创建管理员' : creating ? '注册普通用户' : '登录';
+const confirm = ref('');
 const username = ref('');
 const password = ref('');
 const error = ref('');
 const loading = ref(false);
 const router = useRouter();
-const route = useRoute();
 const session = useSession();
 
 async function submit() {
   if (loading.value) return;
   error.value = '';
+  if (creating && !/^[A-Za-z0-9_.-]{3,32}$/.test(username.value)) {
+    error.value = '请按提示设置用户名。';
+    return;
+  }
+  if (creating && !isValidPassword(password.value)) return;
+  if (creating && password.value !== confirm.value) {
+    error.value = '两次输入的密码不一致，请重新确认。';
+    return;
+  }
   loading.value = true;
   try {
-    await session.login(username.value, password.value);
-    const rawNext = typeof route.query.next === 'string' ? route.query.next : '/';
-    const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
-    router.replace(next);
+    const action = firstRun ? 'setup' : creating ? 'register' : 'login';
+    const success = await session.authenticate(action, username.value, password.value);
+    const next = route.query.next;
+    if (success && !creating && session.isAdmin.value && typeof next === 'string'
+        && next.startsWith('/') && !next.startsWith('//')) {
+      await router.replace(next);
+    } else {
+      await router.replace('/');
+    }
   } catch (e) {
-    error.value = (e as Error).message || '登录失败，请稍后重试。';
+    error.value = e instanceof TypeError ? '无法连接服务器，请稍后重试。' : (e as Error).message;
   } finally {
     loading.value = false;
   }
@@ -149,6 +188,15 @@ async function submit() {
   font-size: 13px;
   line-height: 1.7;
 }
+
+.field-hint, .auth-switch {
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.auth-switch { text-align: center; }
+.auth-switch a { color: var(--accent-soft); font-weight: 600; }
+.auth-switch a:hover { text-decoration: underline; }
 
 .field {
   display: flex;

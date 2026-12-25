@@ -9,6 +9,7 @@
       <div
         ref="panel"
         class="confirm-panel"
+        :class="{ 'is-primary': tone === 'primary' }"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
@@ -16,13 +17,13 @@
         tabindex="-1"
       >
         <div class="confirm-mark" aria-hidden="true">
-          <Icon icon="mdi:alert-outline" />
+          <Icon :icon="icon ?? (tone === 'primary' ? 'mdi:robot-outline' : 'mdi:alert-outline')" />
         </div>
         <h2 id="confirm-dialog-title" class="confirm-title">{{ title }}</h2>
         <p v-if="message" id="confirm-dialog-message" class="confirm-message">{{ message }}</p>
         <div class="confirm-actions">
           <button ref="cancelButton" type="button" class="confirm-btn is-quiet" @click="$emit('cancel')">
-            取消
+            {{ cancelLabel }}
           </button>
           <button type="button" class="confirm-btn is-strong" @click="$emit('confirm')">
             {{ confirmLabel }}
@@ -42,9 +43,14 @@ const props = withDefaults(defineProps<{
   title: string;
   message?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'primary' | 'danger';
+  icon?: string;
 }>(), {
   message: '',
   confirmLabel: '确认',
+  cancelLabel: '取消',
+  tone: 'danger',
 });
 
 const emit = defineEmits<{
@@ -178,6 +184,19 @@ onBeforeUnmount(() => {
 .confirm-btn.is-strong:hover:not(:disabled) {
   background: var(--danger-hover);
   border-color: var(--danger-hover);
+}
+
+.is-primary .confirm-mark {
+  background: var(--bg-base);
+  color: var(--accent-soft);
+  border-color: var(--accent);
+}
+.is-primary .confirm-btn.is-strong {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.is-primary .confirm-btn.is-strong:hover {
+  background: var(--accent-hover);
 }
 
 @media (max-width: 480px) {

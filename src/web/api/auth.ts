@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAdmin } from "../middleware/requireAdmin.js";
 import type { MusicProvider } from "../../music/provider.js";
 import type { CookieStore } from "../../music/auth.js";
 import type { Logger } from "../../logger.js";
@@ -21,12 +22,15 @@ export function createAuthRouter(
       const provider = getProvider(platform);
       const status = await provider.getAuthStatus();
       logger.debug({ platform, status }, "Auth status check");
-      res.json({ platform: provider.platform, ...status });
+      const visible = req.user?.role === "admin" ? status : { loggedIn: status.loggedIn };
+      res.json({ platform: provider.platform, ...visible });
     } catch (err) {
       logger.error({ err }, "Auth status check failed");
       res.status(500).json({ error: (err as Error).message });
     }
   });
+
+  router.use(requireAdmin);
 
   router.post("/qrcode", async (req, res) => {
     try {

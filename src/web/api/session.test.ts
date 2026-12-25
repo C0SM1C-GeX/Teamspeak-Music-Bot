@@ -60,7 +60,73 @@ describe("session router", () => {
     expect(needs.body).toEqual({ needsSetup: false });
   });
 
-  it("POST /setup returns 409 once a user already exists", async () => {
+  it("allows the first admin even if members already exist, without replacing them", async () => {
+    const member = await users.createUser("listener", "password", "member");
+    await request(app).get("/api/session/needs-setup").expect(200, { needsSetup: true });
+    await request(app).post("/api/session/setup").send({ username: "Listener", password: "password" })
+      .expect(409, { error: "username taken" });
+    const res = await request(app).post("/api/session/setup").send({ username: "owner", password: "password" });
+    expect(res.body.role).toBe("admin");
+    expect(users.findById(member.id)?.role).toBe("member");
+  });
+
+  it("blocks registration until an admin exists", async () => {
+    await request(app).post("/api/session/register").send({ username: "first", password: "password" }).expect(409);
+    expect(users.countUsers()).toBe(0);
+  });
+
+  it("enforces the new password limits at setup and registration", async () => {
+    const setup = (password: string) => request(app).post("/api/session/setup").send({ username: "owner", password });
+    await setup("12345678901234567").expect(400);
+    await setup("123456").expect(200);
+    const register = (password: string) =>
+      request(app).post("/api/session/register").send({ username: "listener", password });
+    await register("dis allowed").expect(400);
+    await register("Abcdef123456!@#$").expect(201);
+  });
+
+  it("lets users sign in with a legacy password and replace it with a valid new one", async () => {
+    const oldPassword = "legacy password > 16";
+    await users.createUser("owner", oldPassword, "admin");
+    const login = await request(app).post("/api/session/login").send({ username: "owner", password: oldPassword });
+    const change = (newPassword: string) => request(app).post("/api/session/change-password")
+      .set("Cookie", extractCookie(login)).send({ oldPassword, newPassword });
+    await change("not<valid").expect(400);
+    await change("!@#$%^").expect(204);
+  });
+
+  it("requires initialization before an existing member can sign in", async () => {
+    const credentials = { username: "listener", password: "password" };
+    await users.createUser(credentials.username, credentials.password, "member");
+    const login = () => request(app).post("/api/session/login").send(credentials);
+    const blocked = await login().expect(409, { error: "setup required" });
+    expect(blocked.headers["set-cookie"]).toBeUndefined();
+    await users.createFirstUser("owner", "password");
+    expect((await login()).body.role).toBe("member");
+  });
+
+  it("registers and signs in only a member even when an admin role is submitted", async () => {
+    await users.createFirstUser("owner", "password");
+    const res = await request(app).post("/api/session/register")
+      .send({ username: "listener", password: "password", role: "admin" }).expect(201);
+    expect(res.body).toEqual({ id: expect.any(String), username: "listener", role: "member" });
+    await request(app).get("/api/session/me").set("Cookie", extractCookie(res)).expect(200, res.body);
+    expect(createAuditStore(botDb.db).list(1, 0)[0]).toMatchObject({
+      action: "user.created", actorId: res.body.id, targetUserId: res.body.id,
+    });
+  });
+
+  it("rejects duplicate names and invalid member credentials", async () => {
+    await users.createFirstUser("owner", "password");
+    const register = (username: string, password: string) =>
+      request(app).post("/api/session/register").send({ username, password });
+    await register("bad name", "password").expect(400);
+    await register("listener", "short").expect(400);
+    await register("OWNER", "password").expect(409, { error: "username taken" });
+    expect(users.countUsers()).toBe(1);
+  });
+
+  it("POST /setup returns 409 once an admin already exists", async () => {
     await users.createUser("admin", "pw-admin-pw", "admin");
     const res = await request(app)
       .post("/api/session/setup")

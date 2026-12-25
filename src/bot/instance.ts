@@ -38,6 +38,7 @@ export interface BotStatus {
   paused: boolean;
   currentSong: QueuedSong | null;
   queueSize: number;
+  currentIndex: number;
   volume: number;
   playMode: PlayMode;
   elapsed: number; // ground truth elapsed seconds from frame count
@@ -59,7 +60,9 @@ export class BotInstance extends EventEmitter {
   private connected = false;
   private disconnectEmitted = false;
   private voteSkipUsers = new Set<string>();
-  private isAdvancing = false;
+  private advancing?: symbol;
+  private resolving: QueuedSong | null = null;
+  private requests = { tail: Promise.resolve() };
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private channelUserCount = 0;
   private profileManager: BotProfileManager;
@@ -253,8 +256,10 @@ export class BotInstance extends EventEmitter {
 
   async executeCommand(
     cmd: ParsedCommand,
-    msg?: TS3TextMessage
+    sender?: TS3TextMessage | string
   ): Promise<string | null> {
+    const msg = typeof sender === "string" ? undefined : sender;
+    const requester = typeof sender === "string" ? sender : sender?.invokerName;
     // Reject commands that would push audio when the bot isn't connected:
     // otherwise ffmpeg spawns and voice goes to a half-initialized or
     // torn-down TS client, leaving player.state="playing" on a disconnected
@@ -278,12 +283,12 @@ export class BotInstance extends EventEmitter {
     }
     switch (cmd.name) {
       case "play":
-        return this.cmdPlay(cmd);
+        return this.cmdPlay(cmd, requester);
       case "add":
-        return this.cmdAdd(cmd);
+        return this.cmdAdd(cmd, requester);
       case "playnext":
       case "pn":
-        return this.cmdPlayNext(cmd);
+        return this.cmdAdd(cmd, requester, true);
       case "pause":
         return this.cmdPause();
       case "resume":
@@ -301,7 +306,8 @@ export class BotInstance extends EventEmitter {
         return this.cmdNow();
       case "queue":
       case "list":
-        return this.cmdQueue();
+      case "pending":
+        return this.cmdQueue(cmd);
       case "clear":
         return this.cmdClear();
       case "remove":
@@ -309,13 +315,13 @@ export class BotInstance extends EventEmitter {
       case "mode":
         return this.cmdMode(cmd);
       case "playlist":
-        return this.cmdPlaylist(cmd);
+        return this.cmdPlaylist(cmd, requester);
       case "album":
-        return this.cmdAlbum(cmd);
+        return this.cmdAlbum(cmd, requester);
       case "fm":
         return this.cmdFm();
       case "artist":
-        return this.cmdArtist(cmd);
+        return this.cmdArtist(cmd, requester);
       case "vote":
         return this.cmdVote(msg);
       case "lyrics":
@@ -350,6 +356,7 @@ export class BotInstance extends EventEmitter {
     // clean slate, regardless of which code path loaded it (cmdPlay,
     // cmdPlaylist, cmdAlbum, cmdFm, trackEnd auto-advance, etc.).
     this.voteSkipUsers.clear();
+    this.resolving = song;
     const provider = this.getProviderFor(song.platform);
     try {
       const url = await provider.getSongUrl(song.id);
@@ -369,7 +376,7 @@ export class BotInstance extends EventEmitter {
         );
         return false;
       }
-      song.url = url;
+      if (this.queue.current() !== song) return false;
       this.player.play(url, 0, song.duration);
       this.database.addPlayHistory({
         botId: this.id,
@@ -389,10 +396,12 @@ export class BotInstance extends EventEmitter {
     } catch (err) {
       this.logger.error({ err, songId: song.id }, "Failed to resolve URL");
       return false;
+    } finally {
+      if (this.resolving === song) this.resolving = null;
     }
   }
 
-  private async cmdPlay(cmd: ParsedCommand): Promise<string> {
+  private async cmdPlay(cmd: ParsedCommand, requester?: string): Promise<string> {
     if (!cmd.args) return "Usage: !play <song name or URL>";
     const provider = this.getProvider(cmd.flags);
     const result = await provider.search(cmd.args, 1);
@@ -400,9 +409,8 @@ export class BotInstance extends EventEmitter {
       return `No results found for: ${cmd.args}`;
 
     const song = result.songs[0];
-    this.queue.clear();
-    this.isFmMode = false;
-    this.queue.add({ ...song, platform: provider.platform });
+    this.resetQueue();
+    this.queue.add({ ...song, platform: provider.platform }, requester);
     this.queue.play();
 
     // Reset failure counter on user-initiated play
@@ -412,63 +420,60 @@ export class BotInstance extends EventEmitter {
     return `Now playing: ${song.name} - ${song.artist}`;
   }
 
-  private async cmdAdd(cmd: ParsedCommand): Promise<string> {
-    if (!cmd.args) return "Usage: !add <song name>";
+  private async cmdAdd(cmd: ParsedCommand, requester?: string, next = false): Promise<string> {
+    if (!cmd.args) return next ? "Usage: !playnext <song name>" : "Usage: !add <song name>";
     const provider = this.getProvider(cmd.flags);
-    const result = await provider.search(cmd.args, 1);
-    if (result.songs.length === 0)
-      return `No results found for: ${cmd.args}`;
-
-    const song = result.songs[0];
-    const wasIdle = this.player.getState() === "idle";
-    this.queue.add({ ...song, platform: provider.platform });
-
-    // If nothing was playing, start this newly-added song immediately.
-    // Matches /api/player/:id/add-by-id behavior so both add paths feel
-    // the same to the user (add to idle bot → plays now).
-    if (wasIdle) {
-      this.queue.playAt(this.queue.size() - 1);
-      this.player.resetFailures();
-      await this.resolveAndPlay(this.queue.current()!);
-      this.emit("stateChange");
-      return `Now playing: ${song.name} - ${song.artist}`;
-    }
-
-    this.emit("stateChange");
-    return `Added to queue: ${song.name} - ${song.artist} (position ${this.queue.size()})`;
+    const lookup = provider.search(cmd.args, 1).then(({ songs }) =>
+      songs.length ? { ...songs[0], platform: provider.platform } : null
+    );
+    return (await this.enqueue(lookup, requester, next)).message;
   }
 
-  private async cmdPlayNext(cmd: ParsedCommand): Promise<string> {
-    if (!cmd.args) return "Usage: !playnext <song name>";
-    const provider = this.getProvider(cmd.flags);
-    const result = await provider.search(cmd.args, 1);
-    if (result.songs.length === 0)
-      return `No results found for: ${cmd.args}`;
+  resetQueue(): void {
+    this.requests = { tail: Promise.resolve() };
+    this.queue.clear();
+    this.isFmMode = false;
+    this.advancing = undefined;
+  }
 
-    const song = result.songs[0];
-    const wasIdle = this.player.getState() === "idle";
-    // Capture the slot addNext WILL insert at, before mutating the queue.
-    // addNext pushes when currentIndex<0 (slot = size); otherwise splices
-    // at currentIndex+1. Using size-1 after addNext was wrong when the
-    // queue had stale currentIndex>=0 while the player was idle (e.g.,
-    // after natural track end without queue.clear()).
-    const insertedAt =
-      this.queue.getCurrentIndex() < 0
-        ? this.queue.size()
-        : this.queue.getCurrentIndex() + 1;
-    this.queue.addNext({ ...song, platform: provider.platform });
+  async enqueue(
+    input: QueuedSong | Promise<QueuedSong | null>,
+    requester?: string,
+    next = false,
+  ) {
+    const requestedAt = Date.now();
+    // Lookups run concurrently. Commit them in arrival order, even when two
+    // requests share a timestamp. A failed lookup must release the next turn.
+    const batch = this.requests;
+    const turn = Promise.allSettled([batch.tail, input] as const);
+    batch.tail = turn.then(() => {});
+    const [, result] = await turn;
+    if (batch !== this.requests) return { ok: false, message: "队列已重置，点歌已取消" };
+    if (result.status === "rejected") throw result.reason;
+    const song = result.value;
+    if (!song) return { ok: false, message: "未找到歌曲" };
 
-    if (wasIdle) {
-      this.queue.playAt(insertedAt);
+    // While the first URL is resolving, the audio player still reports idle.
+    // Reserve that slot so simultaneous requests cannot all start playback.
+    const idle = this.player.getState() === "idle" && !this.advancing &&
+      (!this.resolving || this.resolving !== this.queue.current());
+    const index = next
+      ? this.queue.addNext(song, requester, requestedAt)
+      : this.queue.add(song, requester, requestedAt);
+    const title = `${song.name || song.id} - ${song.artist || "未知歌手"}`;
+    if (idle) {
+      const first = this.queue.playAt(index)!;
       this.player.resetFailures();
-      const ok = await this.resolveAndPlay(this.queue.current()!);
-      this.emit("stateChange");
-      if (!ok) return `Cannot play: ${song.name}`;
-      return `Now playing: ${song.name} - ${song.artist}`;
+      const ok = await this.resolveAndPlay(first);
+      if (!ok && this.queue.current() === first) {
+        if (this.queue.items().some(item => item.pending)) await this.playNext();
+        else this.emit("stateChange");
+      }
+      return { ok, message: ok ? `正在播放：${title}` : `无法播放「${song.name || song.id}」` };
     }
-
     this.emit("stateChange");
-    return `Up next: ${song.name} - ${song.artist}`;
+    const message = next ? `已加入下一首：${title}` : `已加入队列第 ${index + 1} 首：${title}`;
+    return { ok: true, position: index + 1, message };
   }
 
   private cmdPause(): string {
@@ -485,8 +490,7 @@ export class BotInstance extends EventEmitter {
 
   private cmdStop(): string {
     this.player.stop();
-    this.queue.clear();
-    this.isFmMode = false;
+    this.resetQueue();
     this.profileManager.onSongChange(null).catch((err) => {
       this.logger.warn({ err }, "Profile restore failed on stop");
     });
@@ -530,21 +534,29 @@ export class BotInstance extends EventEmitter {
     return `Now playing: ${song.name} - ${song.artist} [${song.album}] (${song.platform})`;
   }
 
-  private cmdQueue(): string {
-    const songs = this.queue.list();
-    if (songs.length === 0) return "Queue is empty";
-    const currentIdx = this.queue.getCurrentIndex();
-    const lines = songs.map((s, i) => {
-      const marker = i === currentIdx ? "▶ " : "  ";
-      return `${marker}${i + 1}. ${s.name} - ${s.artist}`;
+  private cmdQueue(cmd: ParsedCommand): string {
+    const pending = cmd.name === "pending";
+    const songs = this.queue.items()
+      .map((song, index) => ({ song, index }))
+      .filter(({ song }) => !pending || song.pending);
+    if (!songs.length) return pending ? "暂无待播放歌曲" : "队列为空";
+    const pageSize = 8;
+    const pages = Math.ceil(songs.length / pageSize);
+    const page = Number(cmd.args || 1);
+    if (!Number.isInteger(page) || page < 1 || page > pages) return `请输入页码 1–${pages}`;
+    const lines = songs.slice((page - 1) * pageSize, page * pageSize).map(({ song, index }) => {
+      const marker = index === this.queue.getCurrentIndex() ? "▶ " : song.priority ? "↑ " : "";
+      const by = song.requestedBy ? ` · ${song.requestedBy}` : "";
+      return `${marker}${index + 1}. ${song.name} - ${song.artist}${by}`;
     });
-    return `Queue (${songs.length} songs, mode: ${this.queue.getMode()}):\n${lines.join("\n")}`;
+    const order = this.queue.isRandom() ? "随机候选" : "按点歌时间";
+    const more = page < pages ? `，下一页 ${this.config.commandPrefix}${cmd.name} ${page + 1}` : "";
+    return `${pending ? "待播放" : "播放队列"} · ${order} · ${songs.length} 首（${page}/${pages}${more}）\n${lines.join("\n")}`;
   }
 
   private cmdClear(): string {
     this.player.stop();
-    this.queue.clear();
-    this.isFmMode = false;
+    this.resetQueue();
     this.profileManager.onSongChange(null).catch((err) => {
       this.logger.warn({ err }, "Profile restore failed on clear");
     });
@@ -552,12 +564,20 @@ export class BotInstance extends EventEmitter {
     return "Queue cleared";
   }
 
-  private cmdRemove(cmd: ParsedCommand): string {
-    const index = parseInt(cmd.args, 10) - 1;
-    if (isNaN(index) || index < 0) return "Usage: !remove <number>";
+  private async cmdRemove(cmd: ParsedCommand): Promise<string> {
+    const index = Number(cmd.args) - 1;
+    if (!Number.isInteger(index) || index < 0) return "Usage: !remove <number>";
+    const active = index === this.queue.getCurrentIndex() &&
+      (this.player.getState() !== "idle" || this.resolving !== null);
     const removed = this.queue.remove(index);
     if (!removed) return "Invalid position";
-    this.emit("stateChange");
+    if (active && this.connected) {
+      this.advancing = undefined;
+      this.player.stop();
+      await this.playNext();
+    } else {
+      this.emit("stateChange");
+    }
     return `Removed: ${removed.name}`;
   }
 
@@ -575,7 +595,7 @@ export class BotInstance extends EventEmitter {
     return `Play mode set to: ${cmd.args}`;
   }
 
-  private async cmdPlaylist(cmd: ParsedCommand): Promise<string> {
+  private async cmdPlaylist(cmd: ParsedCommand, requester?: string): Promise<string> {
     if (!cmd.args) return "Usage: !playlist <playlist name or ID>";
     const provider = this.getProvider(cmd.flags);
 
@@ -616,18 +636,15 @@ export class BotInstance extends EventEmitter {
     const songs = await provider.getPlaylistSongs(playlistId);
     if (songs.length === 0) return "Playlist is empty or not found";
 
-    this.queue.clear();
-    this.isFmMode = false;
-    for (const song of songs) {
-      this.queue.add({ ...song, platform: provider.platform });
-    }
+    this.resetQueue();
+    this.queue.addMany(songs, requester);
     const first = this.queue.play();
     if (first) await this.resolveAndPlay(first);
     this.emit("stateChange");
     return `Loaded ${songs.length} songs. Now playing: ${first?.name ?? "unknown"}`;
   }
 
-  private async cmdAlbum(cmd: ParsedCommand): Promise<string> {
+  private async cmdAlbum(cmd: ParsedCommand, requester?: string): Promise<string> {
     if (!cmd.args) return "Usage: !album <album name or ID>";
     const provider = this.getProvider(cmd.flags);
 
@@ -651,11 +668,8 @@ export class BotInstance extends EventEmitter {
     const songs = await provider.getAlbumSongs(albumId);
     if (songs.length === 0) return "Album is empty or not found";
 
-    this.queue.clear();
-    this.isFmMode = false;
-    for (const song of songs) {
-      this.queue.add({ ...song, platform: provider.platform });
-    }
+    this.resetQueue();
+    this.queue.addMany(songs, requester);
     const first = this.queue.play();
     if (first) await this.resolveAndPlay(first);
     this.emit("stateChange");
@@ -670,10 +684,8 @@ export class BotInstance extends EventEmitter {
     if (songs.length === 0)
       return "No FM songs available (need to login first)";
 
-    this.queue.clear();
-    for (const song of songs) {
-      this.queue.add({ ...song, platform: "netease" });
-    }
+    this.resetQueue();
+    this.queue.addMany(songs, "私人 FM");
     this.queue.setMode(PlayMode.Random);
     this.isFmMode = true;
     this.player.resetFailures();
@@ -684,7 +696,7 @@ export class BotInstance extends EventEmitter {
     return `Personal FM started: ${first?.name ?? "unknown"} - ${first?.artist ?? ""}`;
   }
 
-  private async cmdArtist(cmd: ParsedCommand): Promise<string> {
+  private async cmdArtist(cmd: ParsedCommand, requester?: string): Promise<string> {
     if (!cmd.args) return "Usage: !artist <artist name>";
     const provider = this.getProvider(cmd.flags);
     const result = await provider.search(cmd.args, 50);
@@ -701,11 +713,8 @@ export class BotInstance extends EventEmitter {
       filtered = result.songs.slice(0, 20);
     }
 
-    this.queue.clear();
-    this.isFmMode = false;
-    for (const song of filtered) {
-      this.queue.add({ ...song, platform: provider.platform });
-    }
+    this.resetQueue();
+    this.queue.addMany(filtered, requester);
     this.queue.setMode(PlayMode.Loop);
     this.player.resetFailures();
 
@@ -719,10 +728,9 @@ export class BotInstance extends EventEmitter {
     if (!this.isFmMode || !this.neteaseProvider.getPersonalFm) return;
     try {
       const songs = await this.neteaseProvider.getPersonalFm();
-      if (songs.length === 0) return;
-      for (const song of songs) {
-        this.queue.add({ ...song, platform: "netease" });
-      }
+      if (!this.isFmMode || songs.length === 0) return;
+      this.queue.addMany(songs, "私人 FM");
+      this.emit("stateChange");
       this.logger.debug({ count: songs.length }, "FM queue refilled");
     } catch (err) {
       this.logger.error({ err }, "Failed to refill FM queue");
@@ -783,7 +791,8 @@ export class BotInstance extends EventEmitter {
       `${p}next/prev    — Next/previous`,
       `${p}stop         — Stop and clear queue`,
       `${p}vol <0-100>  — Set volume`,
-      `${p}queue        — Show queue`,
+      `${p}queue [page] — Show queue and requesters`,
+      `${p}pending [page] — Show upcoming songs`,
       `${p}remove <pos> — Remove song at position (see ${p}queue)`,
       `${p}mode <seq|loop|random|rloop> — Play mode`,
       `${p}playlist <name or id> — Load playlist by name or ID`,
@@ -808,52 +817,39 @@ export class BotInstance extends EventEmitter {
    * Returns true if a song actually started playing, false otherwise.
    */
   async playNext(maxRetries = 3): Promise<boolean> {
-    if (this.isAdvancing || !this.connected) return false;
-    this.isAdvancing = true;
+    if (this.advancing || !this.connected) return false;
+    const operation = Symbol();
+    this.advancing = operation;
     try {
       this.voteSkipUsers.clear();
-      const next = this.queue.next();
-      let started = false;
-      if (next) {
-        started = await this.resolveAndPlay(next);
-        if (!started) {
-          for (let i = 0; i < maxRetries && this.connected; i++) {
-            const retry = this.queue.next();
-            if (!retry) break;
-            if (await this.resolveAndPlay(retry)) {
-              started = true;
-              break;
-            }
-          }
-        }
-        if (!started) {
-          this.player.stop();
-          this.profileManager.onSongChange(null).catch(() => {});
-        } else if (this.isFmMode && this.queue.unplayedCount() <= 3) {
-          // Proactive refill: when queue is running low, fetch more FM songs
-          this.refillFm().catch(err => this.logger.error({ err }, "Proactive FM refill failed"));
-        }
-      } else {
-        // Queue exhausted — in FM Random mode, refill and continue
-        if (this.isFmMode) {
-          await this.refillFm();
-          const refillNext = this.queue.next();
-          if (refillNext) {
-            started = await this.resolveAndPlay(refillNext);
-          }
-          if (!started) {
-            this.player.stop();
-            this.profileManager.onSongChange(null).catch(() => {});
-          }
-        } else {
-          this.player.stop();
-          this.profileManager.onSongChange(null).catch(() => {});
-        }
+      let next = this.queue.next();
+      if (!next && this.isFmMode) {
+        await this.refillFm();
+        if (this.advancing !== operation) return false;
+        next = this.queue.next();
       }
+
+      for (let attempt = 0; next && this.connected; attempt++) {
+        const started = await this.resolveAndPlay(next);
+        // A stop, removal or explicit selection supersedes this advance.
+        // Don't retry against someone else's newly selected queue.
+        if (this.advancing !== operation || this.queue.current() !== next) return false;
+        if (started) {
+          if (this.isFmMode && this.queue.unplayedCount() <= 3) {
+            this.refillFm().catch(err => this.logger.error({ err }, "Proactive FM refill failed"));
+          }
+          return true;
+        }
+        if (attempt >= maxRetries) break;
+        next = this.queue.next();
+      }
+
+      this.player.stop();
+      this.profileManager.onSongChange(null).catch(() => {});
       this.emit("stateChange");
-      return started;
+      return false;
     } finally {
-      this.isAdvancing = false;
+      if (this.advancing === operation) this.advancing = undefined;
     }
   }
 
@@ -874,14 +870,15 @@ export class BotInstance extends EventEmitter {
       paused: this.player.getState() === "paused",
       currentSong: this.queue.current(),
       queueSize: this.queue.size(),
+      currentIndex: this.queue.getCurrentIndex(),
       volume: this.player.getVolume(),
       playMode: this.queue.getMode(),
       elapsed: this.player.getElapsed(),
     };
   }
 
-  getQueue(): QueuedSong[] {
-    return this.queue.list();
+  getQueue() {
+    return this.queue.items();
   }
 
   getPlayer(): AudioPlayer {

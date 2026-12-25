@@ -13,6 +13,24 @@
       </RouterLink>
     </header>
 
+    <aside v-if="isAdmin && store.botsLoaded && !store.bots.length" class="notice-panel" aria-label="机器人设置">
+      <Icon icon="mdi:robot-outline" aria-hidden="true" />
+      <div>
+        <strong>还没有机器人</strong>
+        <p>创建第一个机器人，连接你的 TeamSpeak 服务器。</p>
+      </div>
+      <RouterLink to="/settings?section=bots&create=1" class="btn-primary">创建机器人</RouterLink>
+    </aside>
+    <aside v-else-if="isAdmin && store.bots.length && store.authStatusLoaded && !store.availableSources.length"
+      class="notice-panel" aria-label="音源设置">
+      <Icon icon="mdi:music-note-outline" aria-hidden="true" />
+      <div>
+        <strong>登录音乐平台</strong>
+        <p>登录网易云音乐或 QQ 音乐，同步歌单和每日推荐。</p>
+      </div>
+      <RouterLink to="/settings?section=music" class="btn-primary">登录音源</RouterLink>
+    </aside>
+
     <div v-if="showRetry" class="notice-panel" role="alert">
       <Icon icon="mdi:cloud-alert-outline" />
       <div>
@@ -148,7 +166,7 @@
       <div v-else class="empty-panel">
         <Icon icon="mdi:playlist-music-outline" />
         <strong>这个来源还没有你的歌单</strong>
-        <span>可以在设置中确认音乐账号是否已登录。</span>
+        <span v-if="isAdmin">可以在设置中确认音乐账号是否已登录。</span>
       </div>
       <button
         v-if="currentUserPlaylists.length > USER_PLAYLIST_LIMIT"
@@ -171,7 +189,9 @@ import { usePlayerStore, type Song, type Source } from '../stores/player.js';
 import { loadTabSource, saveTabSource } from '../stores/sourceTabs.js';
 import CoverArt from '../components/CoverArt.vue';
 import SourceTabs from '../components/SourceTabs.vue';
+import { useSession } from '../composables/useSession.js';
 
+const { isAdmin } = useSession();
 const store = usePlayerStore();
 const currentSong = computed(() => store.currentSong);
 const USER_PLAYLIST_LIMIT = 20;
@@ -639,7 +659,7 @@ onMounted(loadHome);
   .playlist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 13px; }
   .notice-panel { align-items: flex-start; flex-wrap: wrap; }
   .notice-panel > div { flex-basis: calc(100% - 46px); }
-  .notice-panel > button { margin-left: 40px; }
+  .notice-panel > button, .notice-panel > a { margin-left: 40px; }
   .inline-error { margin-top: -12px; }
 }
 </style>

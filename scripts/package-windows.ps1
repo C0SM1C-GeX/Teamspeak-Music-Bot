@@ -1,4 +1,5 @@
 # Build a self-contained Windows x64 launcher with the .NET Framework compiler.
+param([string]$OutputPath)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
@@ -11,7 +12,7 @@ if ((& $node -p "process.platform + '-' + process.arch") -ne 'win32-x64' -or !(T
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('tsmb-' + [guid]::NewGuid().ToString('N'))
 $app = Join-Path $work 'app'
-$output = Join-Path $root 'bin\TSMusicBot.exe'
+$output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $root 'bin\TSMusicBot.exe' }
 New-Item -ItemType Directory -Path $app | Out-Null
 Push-Location $root
 try {
@@ -61,6 +62,8 @@ try {
         New-Item -ItemType Directory -Path (Split-Path $output) -Force | Out-Null
         Copy-Item TSMusicBot.exe -Destination $output -Force
         Write-Host "Built $output"
+        & $node "$PSScriptRoot\copy-to-sandbox.mjs" $output
+        if ($LASTEXITCODE) { throw 'Sandbox copy failed.' }
     } finally { Pop-Location }
 } finally {
     Pop-Location

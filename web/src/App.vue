@@ -1,6 +1,10 @@
 <template>
-  <div v-if="isPublic" class="public-app">
-    <RouterView />
+  <div v-if="!route.name || isPublic || !session.isAuthenticated.value" class="public-app">
+    <main v-if="session.startupFailed.value" class="startup-error" role="alert">
+      <p>暂时无法读取控制台状态，请检查服务是否已启动。</p>
+      <button type="button" class="btn-primary" @click="reload">重新加载</button>
+    </main>
+    <RouterView v-else-if="isPublic" :key="String(route.name)" />
     <Toast />
   </div>
 
@@ -8,9 +12,19 @@
     <a class="skip-link" href="#main-content">跳到主要内容</a>
     <Navbar />
     <main id="main-content" class="main-content">
-      <RouterView />
+      <RouterView :key="session.currentUser.value?.role" />
     </main>
     <Player />
+    <ConfirmDialog
+      :open="showBotGuide"
+      title="创建第一个机器人"
+      message="连接 TeamSpeak 需要一个音乐机器人。先填写服务器地址和机器人名称，再登录网易云音乐或 QQ 音乐。"
+      confirm-label="创建机器人"
+      cancel-label="稍后再说"
+      tone="primary"
+      @cancel="showBotGuide = false"
+      @confirm="startBotSetup"
+    />
     <Toast />
     <Queue class="mobile-queue" :open="mobileQueueOpen" @close="mobileQueueOpen = false" />
 
@@ -70,10 +84,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { usePlayerStore } from './stores/player.js';
 import { useWebSocket } from './composables/useWebSocket.js';
+import { useSession } from './composables/useSession.js';
+import ConfirmDialog from './components/ConfirmDialog.vue';
 import Navbar from './components/Navbar.vue';
 import Player from './components/Player.vue';
 import CoverArt from './components/CoverArt.vue';
@@ -82,7 +98,11 @@ import Queue from './components/Queue.vue';
 
 const playerStore = usePlayerStore();
 const route = useRoute();
-const { connect } = useWebSocket();
+const router = useRouter();
+const session = useSession();
+const reload = () => window.location.reload();
+const { connect, disconnect } = useWebSocket();
+const showBotGuide = ref(false);
 const isPublic = computed(() => route.meta.public === true);
 const currentSong = computed(() => playerStore.currentSong);
 const mobileQueueOpen = ref(false);
@@ -106,9 +126,36 @@ watch(() => route.fullPath, () => {
   mobileQueueOpen.value = false;
 });
 
-onMounted(() => {
+watch(() => session.currentUser.value?.id, async (id, previous, onCleanup) => {
+  if (previous) playerStore.$reset();
+  if (!id) {
+    if (previous && !isPublic.value) void router.replace({ name: 'login' });
+    return;
+  }
+  const controller = new AbortController();
   connect();
-  playerStore.fetchBots();
+  onCleanup(() => {
+    controller.abort();
+    disconnect();
+  });
+  try {
+    await playerStore.fetchBots(controller.signal);
+  } catch {
+    if (!controller.signal.aborted) playerStore.notify('无法读取机器人列表，请刷新重试。', 'error');
+  }
+}, { immediate: true });
+
+watch(
+  () => route.name === 'home' && session.isAdmin.value && playerStore.botsLoaded && playerStore.bots.length === 0,
+  eligible => { showBotGuide.value = eligible && session.claimBotGuide(); },
+);
+
+function startBotSetup() {
+  showBotGuide.value = false;
+  void router.push({ name: 'settings', query: { section: 'bots', create: '1' } });
+}
+
+onMounted(() => {
   syncTimer = setInterval(() => playerStore.syncElapsed(), 3000);
   mobileRaf = requestAnimationFrame(updateMobileProgress);
 });
@@ -127,6 +174,15 @@ onUnmounted(() => {
   background: var(--bg-base);
   background-image: var(--page-glow);
   color: var(--text-body);
+}
+
+.startup-error {
+  display: grid;
+  min-height: 100dvh;
+  padding: 24px;
+  gap: 20px;
+  place-content: center;
+  justify-items: center;
 }
 
 .skip-link {

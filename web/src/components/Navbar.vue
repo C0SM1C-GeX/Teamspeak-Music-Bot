@@ -44,7 +44,7 @@
           </button>
           <div class="bot-card-controls">
             <button
-              v-if="bot.connected"
+              v-if="session.isAdmin.value && bot.connected"
               type="button"
               class="bot-ctrl-btn"
               :disabled="togglingBots[bot.id]"
@@ -53,7 +53,7 @@
               <Icon icon="mdi:link-off" /> 断开
             </button>
             <button
-              v-else
+              v-else-if="session.isAdmin.value"
               type="button"
               class="bot-ctrl-btn is-emphasis"
               :disabled="togglingBots[bot.id]"

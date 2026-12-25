@@ -1,7 +1,8 @@
 import { Router } from "express";
+import { isValidPassword } from "../../shared/consolePassword.js";
 import type { Request, Response, NextFunction } from "express";
 import type { Logger } from "../../logger.js";
-import type { UserStore } from "../../data/users.js";
+import { UsernameTakenError, type UserStore } from "../../data/users.js";
 import type { SessionStore } from "../../data/sessions.js";
 import type { AuditStore } from "../../data/audit.js";
 import { SESSION_TTL_MS } from "../../data/sessions.js";
@@ -29,10 +30,6 @@ function delay(ms: number): Promise<void> {
 
 function isValidUsername(v: unknown): v is string {
   return typeof v === "string" && /^[A-Za-z0-9_\-.]{3,32}$/.test(v);
-}
-
-function isValidPassword(v: unknown): v is string {
-  return typeof v === "string" && v.length >= 8 && v.length <= 200;
 }
 
 function parseTokenFromCookie(cookieHeader: string | undefined): string | null {
@@ -67,13 +64,14 @@ export function createSessionRouter(
   };
 
   router.get("/needs-setup", (_req, res) => {
-    res.json({ needsSetup: users.countUsers() === 0 });
+    res.json({ needsSetup: users.countAdmins() === 0 });
   });
 
-  router.post("/setup", async (req, res) => {
+  const createAccount = (firstAdmin: boolean) => async (req: Request, res: Response) => {
     const { username, password } = req.body ?? {};
-    if (users.countUsers() !== 0) {
-      res.status(409).json({ error: "already initialized" });
+    const needsSetup = users.countAdmins() === 0;
+    if (firstAdmin !== needsSetup) {
+      res.status(409).json({ error: needsSetup ? "setup required" : "already initialized" });
       return;
     }
     if (!isValidUsername(username) || !isValidPassword(password)) {
@@ -81,31 +79,45 @@ export function createSessionRouter(
       return;
     }
     try {
-      const user = await users.createFirstUser(username, password);
+      const user = firstAdmin
+        ? await users.createFirstUser(username, password)
+        : await users.createUser(username, password, "member");
       if (!user) {
         res.status(409).json({ error: "already initialized" });
         return;
       }
       const { token } = sessions.createSession(user.id);
       setSessionCookie(res, token);
+      const action = firstAdmin ? "admin.first_created" : "user.created";
       try {
         audit.record({
           actorId: user.id, actorUsername: user.username,
           targetUserId: user.id, targetUsername: user.username,
-          action: "admin.first_created",
+          action,
         });
       } catch (auditErr) {
-        logger.warn({ err: auditErr, action: "admin.first_created" }, "audit insert failed");
+        logger.warn({ err: auditErr, action }, "audit insert failed");
       }
-      logger.info({ userId: user.id, username }, "First admin created");
-      res.json({ id: user.id, username: user.username, role: user.role });
+      logger.info({ userId: user.id, username, action }, "Console account created");
+      res.status(firstAdmin ? 200 : 201).json({ id: user.id, username: user.username, role: user.role });
     } catch (err) {
-      logger.error({ err }, "setup failed");
+      if (err instanceof UsernameTakenError) {
+        res.status(409).json({ error: "username taken" });
+        return;
+      }
+      logger.error({ err }, "account creation failed");
       res.status(500).json({ error: "internal" });
     }
-  });
+  };
+
+  router.post("/setup", createAccount(true));
+  router.post("/register", createAccount(false));
 
   router.post("/login", async (req, res) => {
+    if (users.countAdmins() === 0) {
+      res.status(409).json({ error: "setup required" });
+      return;
+    }
     const { username, password } = req.body ?? {};
     if (typeof username !== "string" || typeof password !== "string") {
       res.status(400).json({ error: "invalid request" });

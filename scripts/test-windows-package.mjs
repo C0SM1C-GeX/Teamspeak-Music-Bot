@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const build = resolve(import.meta.dirname, "../bin/TSMusicBot.exe");
+const build = process.argv[2] ? resolve(process.argv[2]) : resolve(import.meta.dirname, "../bin/TSMusicBot.exe");
 assert.ok(existsSync(build), "Run npm run package:win first.");
 const sandbox = mkdtempSync(resolve(import.meta.dirname, "../bin/部署 测试-"));
 const exe = join(sandbox, "TSMusicBot.exe");
@@ -62,6 +62,23 @@ try {
     assert.equal((await (await fetch(base + "/api/health")).json()).status, "ok");
     assert.equal((await (await fetch(base + "/api/session/needs-setup")).json()).needsSetup, true);
     assert.match(await (await fetch(base + "/first-run")).text(), /<title>TSMusicBot<\/title>/);
+    const setup = await fetch(base + "/api/session/setup", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ username: "owner", password: crypto.randomUUID().slice(0, 16) }),
+    });
+    assert.equal(setup.status, 200);
+    assert.equal((await setup.json()).role, "admin");
+    const cookie = setup.headers.get("set-cookie").split(";")[0];
+    const bots = await fetch(base + "/api/bot", { headers: { Cookie: cookie } });
+    assert.deepEqual(await bots.json(), { bots: [] });
+    const register = await fetch(base + "/api/session/register", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: base },
+      body: JSON.stringify({ username: "listener", password: crypto.randomUUID().slice(0, 6), role: "admin" }),
+    });
+    assert.equal(register.status, 201);
+    assert.equal((await register.json()).role, "member");
+    const member = register.headers.get("set-cookie").split(";")[0];
+    assert.equal((await fetch(base + "/api/bot/settings", { headers: { Cookie: member } })).status, 403);
     assert.equal(statSync(marker).mtimeMs, stamp);
     install(1); // An active instance must block re-deployment.
   } finally {
