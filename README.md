@@ -17,8 +17,8 @@ TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份�
 
 ## 环境要求
 
-- Windows 可使用 PowerShell 和 `cmd`。Linux 部署脚本面向 Ubuntu/Debian，尚未经过 Linux 实机验证。
-- [Node.js](https://nodejs.org/) 推荐 22 LTS（至少 22.12）。安装脚本会检查并按需安装。
+- Windows x64 单文件版已内置 Node.js、FFmpeg、Opus 和 SQLite，部署时无需下载依赖。
+- 从源码安装时推荐 [Node.js](https://nodejs.org/) 22 LTS（至少 22.12）。安装脚本会检查并按需安装。
 - 可访问的 TeamSpeak 3 或 TeamSpeak 6 服务器，以及可用的 TeamSpeak 语音端口（通常为 `9987`）。
 - 可以访问音乐服务及其接口；如果要使用个性化推荐、个人歌单、无损音质等功能，需要对应平台的账号及相应权益。
 
@@ -26,7 +26,17 @@ TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份�
 
 ## Windows 快速开始
 
-### 1. 首次安装
+### 1. 选择部署方式
+
+**直接运行单文件版**
+
+将 `TSMusicBot.exe` 放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
+
+- `TSMusicBot\config.json` 和 `TSMusicBot\data\` 保存配置、账号及登录凭据。单文件版默认独立运行，不会导入源码目录的配置。分发给其他人时只发送 EXE。
+- 升级前停止程序并备份配置和数据，再用新 EXE 替换原文件。程序会更新 `TSMusicBot\app\`，请勿将个人文件放在该目录中。
+- 只解压可运行 `TSMusicBot.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot.exe --no-browser`。
+
+**从源码安装**
 
 解压项目后，双击 `scripts\setup.bat`，或在该目录的终端中运行：
 
@@ -47,7 +57,7 @@ scripts\setup.bat
 
 ### 2. 启动并创建管理员
 
-双击 `scripts\start.bat`，或在项目根目录运行：
+单文件版已自动启动。从源码安装后，双击 `scripts\start.bat`，或在项目根目录运行：
 
 ```bat
 npm start
@@ -286,6 +296,8 @@ npm run dev
 ```
 
 Vite 会把 `/api` 和 `/ws` 代理到 `http://localhost:3000`，因此开发时请保持后端使用默认端口。前端修改后，生产启动需要 `npm run build` 重新生成 `web/dist`。
+
+在已完成源码安装的 Windows x64 电脑上，运行 `npm run package:win` 生成 `bin\TSMusicBot.exe`。打包脚本使用系统 .NET Framework 编译器、当前 Node.js 及与其匹配的原生模块，按锁文件单独安装生产依赖。运行 `npm run test:win` 可在临时目录验证部署、启动和更新。
 
 常用命令：
 

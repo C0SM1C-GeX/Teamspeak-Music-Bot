@@ -7,9 +7,11 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc && npm run build:web",
     "build:web": "cd web && npm run build",
+    "package:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "start": "node dist/index.js",
     "play": "node dist/index.js",
     "test": "vitest run",
+    "test:win": "node scripts/test-windows-package.mjs",
     "test:watch": "vitest"
   },
   "license": "MIT",

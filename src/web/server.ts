@@ -180,8 +180,10 @@ export function createWebServer(options: WebServerOptions): WebServer {
 
   return {
     async start(): Promise<void> {
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
+        server.once("error", reject);
         server.listen(options.port, () => {
+          server.off("error", reject);
           logger.info({ port: options.port }, "Web server started");
           cleanupTimer = setInterval(() => {
             try {

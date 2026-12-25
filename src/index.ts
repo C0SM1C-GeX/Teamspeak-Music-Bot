@@ -1,4 +1,5 @@
 import path from "node:path";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadConfig, saveConfig } from "./data/config.js";
 import { createDatabase } from "./data/database.js";
@@ -13,8 +14,9 @@ import { createWebServer } from "./web/server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
-const DATA_DIR = path.join(ROOT_DIR, "data");
-const CONFIG_PATH = path.join(ROOT_DIR, "config.json");
+const HOME_DIR = process.env.TSMUSICBOT_HOME || ROOT_DIR;
+const DATA_DIR = path.join(HOME_DIR, "data");
+const CONFIG_PATH = path.join(HOME_DIR, "config.json");
 const DB_PATH = path.join(DATA_DIR, "tsmusicbot.db");
 const LOG_DIR = path.join(DATA_DIR, "logs");
 const COOKIE_DIR = path.join(DATA_DIR, "cookies");
@@ -82,6 +84,13 @@ async function main() {
   logger.info(
     `WebUI: ${publicUrl || `http://localhost:${config.webPort}`}`
   );
+  if (process.platform === "win32" && process.argv.includes("--open-browser")) {
+    const url = `http://localhost:${config.webPort}/`;
+    console.log(`控制台已启动，请访问 ${url}  （按 Ctrl+C 停止）`);
+    execFile("rundll32.exe", ["url.dll,FileProtocolHandler", url], (err) => {
+      if (err) logger.warn({ err }, "Could not open the browser");
+    });
+  }
 
   const shutdown = () => {
     logger.info("Shutting down...");
