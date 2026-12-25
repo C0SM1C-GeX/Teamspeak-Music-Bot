@@ -106,72 +106,61 @@ npm start
 
 ## Linux 部署
 
-以下命令面向 Ubuntu/Debian。请在源码根目录以具有 sudo 权限的普通用户执行。不要将 Windows 的 `node_modules/` 和构建产物上传到服务器。
+### 下载一个文件并启动
 
-### 一键安装与开机自启
+适用于 Linux x64，要求 glibc 2.35 或更高版本、Bash、tar、gzip、flock 和常用系统工具。已在 Ubuntu 22.04 和 24.04 上验证。请使用普通用户，在可写且允许执行程序的目录操作。安装包内置 Node.js、FFmpeg、Opus、SQLite 和前后端，首次部署无需联网下载依赖。
+
+下载 [TSMusicBot-linux-x64.run](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/latest/download/TSMusicBot-linux-x64.run) 后，执行一条命令即可启动。
 
 ```bash
-bash scripts/install.sh
+bash TSMusicBot-linux-x64.run
 ```
 
-脚本安装依赖、构建前后端，将程序安装到 `/opt/tsmusicbot`，并创建和启动 `tsmusicbot` systemd 服务。服务使用执行安装的普通用户身份。再次运行可更新程序，安装目录中的 `data/` 和 `config.json` 会保留。
+也可直接在服务器上下载并启动。
 
 ```bash
-bash scripts/start.sh --service
-sudo systemctl status tsmusicbot
-sudo systemctl restart tsmusicbot
-sudo systemctl stop tsmusicbot
-sudo journalctl -u tsmusicbot -f
+curl -fL --retry 3 -o TSMusicBot-linux-x64.run https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/latest/download/TSMusicBot-linux-x64.run
+bash TSMusicBot-linux-x64.run
 ```
 
-### 本地前台部署
+首次运行会校验安装包、解压到旁边的 `TSMusicBot/app/` 并检查原生模块。以后运行同一命令直接启动，按 `Ctrl+C` 停止。只需解压时加 `--install-only`，查看版本时加 `--version`。
 
-无需安装 systemd 服务时，可在源码目录执行。
+### 访问控制台
+
+单文件版的控制台和两个音乐接口仅监听本机回环地址，默认端口依次为 `3000`、`3001`、`3200`。本机打开 [http://127.0.0.1:3000](http://127.0.0.1:3000) 创建管理员。部署在远程服务器时，在自己的电脑上运行以下命令，保持 SSH 连接后访问同一地址。
 
 ```bash
-bash scripts/deploy.sh
-bash scripts/start.sh
+ssh -N -L 3000:127.0.0.1:3000 user@server
 ```
 
-启动脚本在前台运行，按 `Ctrl+C` 停止。部署脚本会安装系统依赖，按需通过 nvm 安装 Node.js 22，安装 npm 依赖并构建项目。若原生模块安装失败，请检查网络、编译工具和 Node.js 版本后重新部署。
+### 可选的后台服务
 
-### 手动构建
-
-如需手动安装依赖，可执行以下命令。已有 nvm 时跳过克隆步骤。
+使用 systemd 用户会话时，可用以下命令代替前台启动。若已经在前台运行，请先按 `Ctrl+C` 停止。
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y git ca-certificates build-essential python3 pkg-config libopus-dev ffmpeg
-git clone --branch v0.40.3 --depth 1 https://github.com/nvm-sh/nvm.git "$HOME/.nvm"
-export NVM_DIR="$HOME/.nvm"
-. "$NVM_DIR/nvm.sh"
-nvm install 22
-nvm use 22
+bash TSMusicBot-linux-x64.run --install-service
+systemctl --user status tsmusicbot
+journalctl --user -u tsmusicbot -f
 ```
 
-在项目根目录构建并启动。
+服务会在用户会话启动时自动运行，请保留原路径下的安装包。需要在开机后无需登录就运行时，可由管理员为该用户启用 `loginctl enable-linger 用户名`。停止并取消自启可运行 `systemctl --user disable --now tsmusicbot`。
+
+### 升级和迁移
+
+先停止程序或执行 `systemctl --user stop tsmusicbot`，备份 `TSMusicBot/config.json` 和 `TSMusicBot/data/`。下载新版到原位置，再运行启动命令或 `systemctl --user start tsmusicbot`。更新只替换 `app/`，请勿把个人文件放在里面。
+
+原有源码部署仍可使用 `bash scripts/install.sh` 安装系统服务，或依次执行 `bash scripts/deploy.sh` 和 `bash scripts/start.sh` 在前台运行。单文件版不会自动迁移旧数据。迁移时先停止旧服务，将旧安装目录中的 `config.json` 和 `data/` 复制到新建的 `TSMusicBot/`，确认当前用户有读写权限后再启动。
+
+### 从源码生成安装包
+
+在已安装 Node.js 22、npm、curl 和 xz 工具的 Linux x64 构建机上执行以下命令。构建时需要联网，输出文件为 `bin/TSMusicBot-linux-x64.run`。验证脚本使用临时目录，需要本机默认三个端口空闲。
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm --prefix web ci
-npm run build
-node -e "require('better-sqlite3')(':memory:').close(); new (require('@discordjs/opus').OpusEncoder)(48000, 2)"
-npm start
+npm run package:linux
+npm run test:linux
 ```
-
-### 访问与升级
-
-默认 Web 控制台为 `3000`，网易云和 QQ 音乐接口端口分别为 `3001`、`3200`。TeamSpeak 语音连接通常需要访问服务器的 UDP `9987`。
-
-远程访问建议从本地电脑建立 SSH 隧道，将用户名和服务器地址替换为实际值。
-
-```bash
-ssh -L 3000:127.0.0.1:3000 user@server
-```
-
-打开 [http://localhost:3000](http://localhost:3000) 创建管理员。通过防火墙或云安全组限制上述端口的外部访问。公开控制台时请使用带 HTTPS 和访问限制的可信反向代理。
-
-升级前备份 `/opt/tsmusicbot/data/` 和 `/opt/tsmusicbot/config.json`，停止服务后备份。更新源码并重新运行 `bash scripts/install.sh` 即可更新系统服务。前台部署使用源码目录中的 `data/` 和 `config.json`。
 
 
 ## Web 控制台

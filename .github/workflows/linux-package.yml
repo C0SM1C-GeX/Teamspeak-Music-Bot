@@ -50,3 +50,13 @@ jobs:
           name: TSMusicBot-linux-x64
           path: bin
       - run: bash scripts/test-linux-package.sh
+      - name: Verify optional systemd user service
+        run: |
+          sudo systemctl start "user@$(id -u).service"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          cd bin
+          bash TSMusicBot-linux-x64.run --install-service
+          trap 'systemctl --user disable --now tsmusicbot.service' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
+          systemctl --user is-active tsmusicbot.service
+          systemctl --user is-enabled tsmusicbot.service
