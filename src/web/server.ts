@@ -182,7 +182,8 @@ export function createWebServer(options: WebServerOptions): WebServer {
     async start(): Promise<void> {
       return new Promise((resolve, reject) => {
         server.once("error", reject);
-        server.listen(options.port, () => {
+        const host = process.env.TSMUSICBOT_LOCAL_ONLY === "1" ? "127.0.0.1" : undefined;
+        server.listen(options.port, host, () => {
           server.off("error", reject);
           logger.info({ port: options.port }, "Web server started");
           cleanupTimer = setInterval(() => {

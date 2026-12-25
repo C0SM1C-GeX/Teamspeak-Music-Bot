@@ -52,7 +52,8 @@ export function createApiServerManager(
         } else {
           const ncmModule = await import("NeteaseCloudMusicApi") as any;
           const serverObj = ncmModule.server ?? ncmModule.default?.server;
-          const app = await serverObj.serveNcmApi({ port: options.neteasePort });
+          const host = process.env.TSMUSICBOT_LOCAL_ONLY === "1" ? "127.0.0.1" : undefined;
+          const app = await serverObj.serveNcmApi({ port: options.neteasePort, host });
           neteaseServer = app;
           logger.info(
             { port: options.neteasePort },
