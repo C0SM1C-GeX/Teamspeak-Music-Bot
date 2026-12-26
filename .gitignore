@@ -16,3 +16,6 @@ docs/superpowers/
 # Logs
 *.log
 
+# Codex 本地项目指令
+/AGENTS.md
+
