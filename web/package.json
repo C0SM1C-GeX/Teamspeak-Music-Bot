@@ -1,6 +1,6 @@
 {
   "name": "tsmusicbot-web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@iconify/vue": "^4.3.0",
+    "@mdi/js": "^7.4.47",
     "axios": "^1.14.0",
     "node-vibrant": "^4.0.3",
     "pinia": "^3.0.0",

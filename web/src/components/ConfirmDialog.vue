@@ -17,7 +17,7 @@
         tabindex="-1"
       >
         <div class="confirm-mark" aria-hidden="true">
-          <Icon :icon="icon ?? (tone === 'primary' ? 'mdi:robot-outline' : 'mdi:alert-outline')" />
+          <Icon :icon="icon ?? (tone === 'primary' ? mdiRobotOutline : mdiAlertOutline)" />
         </div>
         <h2 id="confirm-dialog-title" class="confirm-title">{{ title }}</h2>
         <p v-if="message" id="confirm-dialog-message" class="confirm-message">{{ message }}</p>
@@ -36,7 +36,8 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import { mdiAlertOutline, mdiRobotOutline } from '@mdi/js';
 
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -127,11 +128,11 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 40px;
   height: 40px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   border: 1px solid var(--border-subtle);
   border-radius: 50%;
   background: var(--danger-tint);
-  border-color: rgba(255, 141, 179, 0.38);
+  border-color: var(--danger-soft);
   color: var(--danger-soft);
   font-size: 22px;
 }
@@ -143,7 +144,7 @@ onBeforeUnmount(() => {
 }
 
 .confirm-message {
-  margin-top: 10px;
+  margin-top: 8px;
   color: var(--text-body);
   font-size: 14px;
   line-height: 1.7;
@@ -153,8 +154,8 @@ onBeforeUnmount(() => {
 .confirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  margin-top: 26px;
+  gap: 8px;
+  margin-top: 24px;
 }
 
 .confirm-btn {
@@ -189,9 +190,10 @@ onBeforeUnmount(() => {
 .is-primary .confirm-mark {
   background: var(--bg-base);
   color: var(--accent-soft);
-  border-color: var(--accent);
+  border-color: var(--border-subtle);
 }
 .is-primary .confirm-btn.is-strong {
+  color: var(--ink-inverse);
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -201,7 +203,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 480px) {
   .confirm-panel {
-    padding: 22px;
+    padding: 24px;
   }
 
   .confirm-actions {

@@ -1,5 +1,5 @@
 <template>
-  <aside class="queue-panel" :class="{ open }" aria-label="播放队列" :aria-hidden="!open">
+  <aside class="queue-panel" :class="{ open }" aria-label="播放队列" :aria-hidden="!open" :inert="!open">
     <div class="queue-header">
       <div class="queue-heading">
         <h3 class="queue-title">播放队列</h3>
@@ -13,15 +13,15 @@
         aria-label="清空队列并停止播放"
         @click="clearAndStop"
       >
-        <Icon icon="mdi:stop-circle-outline" />
+        <Icon :icon="mdiStopCircleOutline" />
       </button>
       <button type="button" class="close-btn" aria-label="关闭播放队列" @click="$emit('close')">
-        <Icon icon="mdi:close" />
+        <Icon :icon="mdiClose" />
       </button>
     </div>
 
     <div v-if="botQueue.length === 0" class="queue-empty">
-      <Icon icon="mdi:playlist-music-outline" />
+      <Icon :icon="mdiPlaylistMusicOutline" />
       <span>队列为空</span>
       <small>从发现、搜索或音乐库添加歌曲</small>
     </div>
@@ -36,7 +36,7 @@
         </button>
       </div>
       <div v-if="!showAll && current" class="queue-current">
-        <CoverArt :url="current.coverUrl" :size="42" :radius="6" />
+        <CoverArt :url="current.coverUrl" :size="44" :radius="6" />
         <div class="queue-song-info">
           <div class="queue-song-name"><strong>{{ currentLabel }}</strong> {{ current.name }}</div>
           <div class="queue-song-artist">{{ current.artist }}<template v-if="current.requestedBy"> · {{ current.requestedBy }} 点播</template></div>
@@ -44,7 +44,7 @@
       </div>
       <p v-if="!showAll && random && pending.length" class="queue-hint">显示本轮未播歌曲，播放时随机选择。</p>
       <div v-if="!showAll && !pending.length" class="queue-empty">
-        <Icon icon="mdi:playlist-check" />
+        <Icon :icon="mdiPlaylistCheck" />
         <span>本轮暂无待播放歌曲</span>
         <small>点按歌曲旁的“添加到队列”继续点歌</small>
       </div>
@@ -57,7 +57,7 @@
           @dblclick="playAtIndex(index, song.entryId)"
         >
           <span class="queue-index">{{ index + 1 }}</span>
-          <CoverArt :url="song.coverUrl" :size="38" :radius="4" />
+          <CoverArt :url="song.coverUrl" :size="40" :radius="4" />
           <div class="queue-song-info">
             <div class="queue-song-name" :title="song.name">{{ song.name }}</div>
             <div class="queue-song-artist">{{ song.artist }}</div>
@@ -68,10 +68,10 @@
             </div>
           </div>
           <button type="button" class="queue-play-btn" :aria-label="`播放 ${song.name}`" @dblclick.stop @click="playAtIndex(index, song.entryId)">
-            <Icon icon="mdi:play" />
+            <Icon :icon="mdiPlay" />
           </button>
           <button type="button" class="remove-btn" :aria-label="`移除 ${song.name}`" @dblclick.stop @click="removeSong(index, song.entryId)">
-            <Icon icon="mdi:close" />
+            <Icon :icon="mdiClose" />
           </button>
         </div>
       </div>
@@ -81,7 +81,14 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import {
+  mdiClose,
+  mdiPlay,
+  mdiPlaylistCheck,
+  mdiPlaylistMusicOutline,
+  mdiStopCircleOutline,
+} from '@mdi/js';
 import axios from 'axios';
 import { usePlayerStore } from '../stores/player.js';
 import { getApiErrorMessage } from '../utils/apiError.js';
@@ -146,7 +153,8 @@ async function clearAndStop() {
 .queue-panel {
   position: fixed;
   top: 0;
-  right: -390px;
+  right: 0;
+  transform: translateX(100%);
   bottom: var(--player-height);
   z-index: 90;
   display: flex;
@@ -154,11 +162,11 @@ async function clearAndStop() {
   width: 360px;
   background: var(--bg-surface);
   border-left: 1px solid var(--border-subtle);
-  transition: right var(--transition-normal), visibility var(--transition-normal);
+  transition: transform var(--transition-normal), visibility var(--transition-normal);
   visibility: hidden;
 
   &.open {
-    right: 0;
+    transform: translateX(0);
     visibility: visible;
   }
 }
@@ -166,22 +174,22 @@ async function clearAndStop() {
 .queue-header {
   display: flex;
   align-items: center;
-  min-height: 66px;
-  padding: 10px 12px 10px 20px;
+  min-height: 64px;
+  padding: 8px 12px 8px 20px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .queue-heading {
   display: flex;
   align-items: baseline;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
 .queue-title {
   color: var(--text-strong);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -201,7 +209,7 @@ async function clearAndStop() {
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   color: var(--text-body);
-  font-size: 21px;
+  font-size: 20px;
 }
 
 .clear-btn:hover,
@@ -234,7 +242,7 @@ async function clearAndStop() {
 .queue-tabs {
   display: flex;
   margin: 12px 16px;
-  padding: 3px;
+  padding: 4px;
   background: var(--bg-base);
   border-radius: var(--radius-sm);
 
@@ -262,12 +270,12 @@ async function clearAndStop() {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 18px;
+  padding: 12px 16px;
   background: var(--live-tint);
 
   strong {
     font-size: 12px;
-    margin-right: 5px;
+    margin-right: 4px;
     color: var(--live);
   }
 }
@@ -289,9 +297,9 @@ async function clearAndStop() {
 .queue-by {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
-  color: var(--accent-soft);
+  color: var(--text-muted);
 
   strong { color: var(--live); }
   span { overflow: hidden; text-overflow: ellipsis; }
@@ -307,9 +315,9 @@ async function clearAndStop() {
 .queue-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 58px;
-  padding: 7px 6px 7px 10px;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px;
   border-radius: var(--radius-sm);
 }
 
@@ -370,7 +378,7 @@ async function clearAndStop() {
   .queue-panel {
     top: var(--topbar-height);
     bottom: 0;
-    width: min(360px, 100vw);
+    width: min(400px, 100vw);
     z-index: 96;
     box-shadow: var(--shadow-floating);
   }

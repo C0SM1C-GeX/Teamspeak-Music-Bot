@@ -1,8 +1,8 @@
 <template>
   <aside class="navbar" aria-label="应用侧栏">
     <RouterLink to="/" class="logo" aria-label="TSMusicBot · 发现">
-      <span class="logo-mark" aria-hidden="true">TS</span>
-      <span class="logo-text">MusicBot</span>
+      <SignalMark class="logo-mark" />
+      <span class="logo-text">TSMusicBot</span>
     </RouterLink>
 
     <div v-if="store.bots.length > 0" ref="selectorRef" class="bot-selector">
@@ -16,7 +16,7 @@
       >
         <span class="bot-dot" :class="{ online: activeBot?.connected }" aria-hidden="true" />
         <span class="bot-selector-name">{{ activeBot?.name ?? '选择机器人' }}</span>
-        <Icon icon="mdi:chevron-down" class="bot-chevron" :class="{ rotated: dropdownOpen }" />
+        <Icon :icon="mdiChevronDown" class="bot-chevron" :class="{ rotated: dropdownOpen }" />
       </button>
 
       <div v-if="dropdownOpen" class="bot-dropdown">
@@ -50,7 +50,7 @@
               :disabled="togglingBots[bot.id]"
               @click.stop="togglePower(bot)"
             >
-              <Icon icon="mdi:link-off" /> 断开
+              <Icon :icon="mdiLinkOff" /> 断开
             </button>
             <button
               v-else-if="session.isAdmin.value"
@@ -59,7 +59,7 @@
               :disabled="togglingBots[bot.id]"
               @click.stop="togglePower(bot)"
             >
-              <Icon icon="mdi:link-variant" /> 连接
+              <Icon :icon="mdiLinkVariant" /> 连接
             </button>
             <button
               v-if="bot.playing || bot.paused"
@@ -68,7 +68,7 @@
               :disabled="!bot.connected"
               @click.stop="store.pause()"
             >
-              <Icon icon="mdi:stop" /> 停止
+              <Icon :icon="mdiStop" /> 停止
             </button>
             <button
               v-else
@@ -77,7 +77,7 @@
               :disabled="!bot.connected"
               @click.stop="store.resume()"
             >
-              <Icon icon="mdi:play" /> 播放
+              <Icon :icon="mdiPlay" /> 播放
             </button>
             <button
               type="button"
@@ -87,7 +87,7 @@
               aria-label="下一首"
               @click.stop="store.next()"
             >
-              <Icon icon="mdi:skip-next" />
+              <Icon :icon="mdiSkipNext" />
             </button>
             <button
               type="button"
@@ -96,7 +96,7 @@
               aria-label="复制专属链接"
               @click.stop="copyBotLink(bot.id)"
             >
-              <Icon icon="mdi:link-variant" />
+              <Icon :icon="mdiLinkVariant" />
             </button>
           </div>
         </div>
@@ -106,28 +106,28 @@
     <div class="nav-scroll">
       <div class="nav-caption">浏览</div>
       <nav class="nav-links" aria-label="浏览内容">
-        <RouterLink to="/" class="nav-link" active-class="active">
-          <Icon icon="mdi:compass-outline" class="nav-icon" />
+        <RouterLink to="/" class="nav-link" active-class="active" aria-label="发现" title="发现">
+          <Icon :icon="mdiCompassOutline" class="nav-icon" />
           <span class="nav-label">发现</span>
         </RouterLink>
-        <RouterLink to="/search" class="nav-link" active-class="active">
-          <Icon icon="mdi:magnify" class="nav-icon" />
+        <RouterLink to="/search" class="nav-link" active-class="active" aria-label="搜索" title="搜索">
+          <Icon :icon="mdiMagnify" class="nav-icon" />
           <span class="nav-label">搜索</span>
         </RouterLink>
-        <RouterLink to="/library" class="nav-link" active-class="active">
-          <Icon icon="mdi:music-box-multiple-outline" class="nav-icon" />
+        <RouterLink to="/library" class="nav-link" active-class="active" aria-label="音乐库" title="音乐库">
+          <Icon :icon="mdiMusicBoxMultipleOutline" class="nav-icon" />
           <span class="nav-label">音乐库</span>
         </RouterLink>
-        <RouterLink to="/history" class="nav-link" active-class="active">
-          <Icon icon="mdi:history" class="nav-icon" />
+        <RouterLink to="/history" class="nav-link" active-class="active" aria-label="播放历史" title="播放历史">
+          <Icon :icon="mdiHistory" class="nav-icon" />
           <span class="nav-label">播放历史</span>
         </RouterLink>
       </nav>
     </div>
 
     <div class="sidebar-footer">
-      <RouterLink to="/settings" class="sidebar-settings" active-class="active">
-        <Icon icon="mdi:cog-outline" />
+      <RouterLink to="/settings" class="sidebar-settings" active-class="active" aria-label="设置" title="设置">
+        <Icon :icon="mdiCogOutline" />
         <span>设置</span>
       </RouterLink>
       <div v-if="session.currentUser.value" class="nav-user">
@@ -139,7 +139,7 @@
           </span>
         </span>
         <button class="nav-user-logout" type="button" title="退出登录" aria-label="退出登录" @click="onLogout">
-          <Icon icon="mdi:logout" />
+          <Icon :icon="mdiLogout" />
         </button>
       </div>
     </div>
@@ -170,7 +170,22 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, nextTick, reactive } from 'vue';
 import { useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import SignalMark from './SignalMark.vue';
+import Icon from './Icon.vue';
+import {
+  mdiChevronDown,
+  mdiCogOutline,
+  mdiCompassOutline,
+  mdiHistory,
+  mdiLinkOff,
+  mdiLinkVariant,
+  mdiLogout,
+  mdiMagnify,
+  mdiMusicBoxMultipleOutline,
+  mdiPlay,
+  mdiSkipNext,
+  mdiStop,
+} from '@mdi/js';
 import { usePlayerStore } from '../stores/player.js';
 import { useSession } from '../composables/useSession.js';
 
@@ -313,51 +328,37 @@ onUnmounted(() => {
   width: var(--nav-width);
   display: flex;
   flex-direction: column;
-  padding: 0 16px 18px;
+  padding: 0 16px 20px;
   overflow: visible;
-  background: var(--bg-base);
+  background: var(--bg-navbar);
   border-right: 1px solid var(--border-subtle);
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: var(--topbar-height);
   flex-shrink: 0;
   color: var(--text-strong);
   font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
 }
 
-.logo-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: #ffffff;
-  box-shadow: 0 6px 20px rgba(107, 78, 244, 0.28);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
+.logo-mark { color: var(--live); }
 
 .bot-selector {
   position: relative;
-  margin: 20px 0 22px;
+  margin: 8px 0 16px;
 }
 
 .bot-selector-btn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   min-height: 44px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -416,11 +417,10 @@ onUnmounted(() => {
 }
 
 .bot-dropdown-header {
-  padding: 2px 4px 10px;
+  padding: 2px 4px 8px;
   color: var(--text-body);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
 }
 
 .bot-card {
@@ -468,31 +468,20 @@ onUnmounted(() => {
 .bot-idle-badge,
 .bot-offline-badge {
   flex-shrink: 0;
-  padding: 3px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
-  color: var(--text-body);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
 }
 
-.bot-current-badge {
-  border-color: var(--accent-border);
-  color: var(--accent-soft);
-}
-
-.bot-playing-badge {
-  border-color: var(--live);
-  background: var(--live);
-  color: var(--live-ink);
-}
+.bot-current-badge { color: var(--text-strong); }
+.bot-playing-badge { color: var(--live); }
 
 .bot-card-controls {
   display: flex;
   flex-wrap: nowrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .bot-ctrl-btn {
@@ -500,10 +489,10 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex: 1 1 0;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   color: var(--text-body);
@@ -519,13 +508,13 @@ onUnmounted(() => {
 .bot-ctrl-btn.is-emphasis {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
 }
 
 .bot-ctrl-btn.is-emphasis:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #ffffff;
+  color: var(--ink-inverse);
 }
 
 .bot-ctrl-btn.icon-only {
@@ -541,12 +530,13 @@ onUnmounted(() => {
   overflow-y: auto;
 }
 
+.nav-link:focus-visible, .sidebar-settings:focus-visible { outline-offset: -2px; }
+
 .nav-caption {
-  padding: 0 11px 8px;
+  padding: 12px 12px 8px;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
 }
 
 .nav-links {
@@ -560,13 +550,13 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-height: 44px;
-  padding: 0 11px;
+  gap: 12px;
+  min-height: 36px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   color: var(--text-body);
   font-size: 14px;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .nav-link:hover,
@@ -582,22 +572,10 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.nav-link.active::before,
-.sidebar-settings.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent-soft);
-}
-
 .nav-icon,
 .sidebar-settings > :first-child {
   flex-shrink: 0;
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .nav-link.active .nav-icon,
@@ -607,7 +585,7 @@ onUnmounted(() => {
 
 .sidebar-footer {
   flex-shrink: 0;
-  padding-top: 14px;
+  padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -618,7 +596,7 @@ onUnmounted(() => {
 .nav-user {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   padding: 0 4px;
 }
@@ -635,7 +613,7 @@ onUnmounted(() => {
   background: var(--bg-surface);
   color: var(--text-strong);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .nav-user-meta {
@@ -664,7 +642,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
+  width: 40px;
   height: 44px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
@@ -723,7 +701,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .link-dialog-btn {
@@ -737,13 +715,13 @@ onUnmounted(() => {
 .link-dialog-btn.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
   font-weight: 600;
 }
 
 @media (max-width: 1100px) and (min-width: 901px) {
   .navbar {
-    padding: 0 10px 14px;
+    padding: 0 12px 16px;
     align-items: center;
   }
 
@@ -800,7 +778,7 @@ onUnmounted(() => {
   }
 
   .sidebar-settings {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .nav-user-logout {
@@ -815,7 +793,7 @@ onUnmounted(() => {
     height: var(--topbar-height);
     flex-direction: row;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 0 12px;
     border-right: 0;
     border-bottom: 1px solid var(--border-subtle);
@@ -823,15 +801,9 @@ onUnmounted(() => {
 
   .logo {
     height: 44px;
-    gap: 7px;
+    gap: 8px;
     margin-right: 0;
     font-size: 16px;
-  }
-
-  .logo-mark {
-    width: 30px;
-    height: 30px;
-    font-size: 12px;
   }
 
   .bot-selector {
@@ -842,7 +814,7 @@ onUnmounted(() => {
   }
 
   .bot-selector-btn {
-    padding: 0 10px;
+    padding: 0 8px;
   }
 
   .bot-dropdown {
@@ -859,6 +831,7 @@ onUnmounted(() => {
 
   .sidebar-footer {
     display: flex;
+    margin-left: auto;
     align-items: center;
     flex-shrink: 0;
     padding: 0;

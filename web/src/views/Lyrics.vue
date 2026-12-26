@@ -1,13 +1,13 @@
 <template>
   <div class="lyrics-page">
     <button type="button" class="back-btn" @click="goBack">
-      <Icon icon="mdi:arrow-left" aria-hidden="true" />
+      <Icon :icon="mdiArrowLeft" aria-hidden="true" />
       返回
     </button>
 
     <div v-if="currentSong" class="lyrics-content">
       <div class="lyrics-left">
-        <CoverArt :url="currentSong.coverUrl" :size="300" :radius="14" :show-shadow="false" class="album-cover" />
+        <CoverArt :url="currentSong.coverUrl" :size="300" :radius="14" class="album-cover" />
         <div class="song-meta">
           <h1 class="song-name" :title="currentSong.name">{{ currentSong.name }}</h1>
           <p class="song-artist">{{ currentSong.artist }}</p>
@@ -22,15 +22,15 @@
           <p>正在加载歌词…</p>
         </div>
         <div v-else-if="error" class="lyrics-state" role="alert">
-          <Icon icon="mdi:cloud-alert-outline" />
+          <Icon :icon="mdiCloudAlertOutline" />
           <h2>歌词加载失败</h2>
-          <p>暂时无法获取这首歌的歌词，音乐不会受到影响。</p>
+          <p>歌词加载失败不影响播放。</p>
           <button type="button" class="btn-secondary" @click="fetchLyrics">重试</button>
         </div>
         <div v-else-if="lines.length === 0" class="lyrics-state" role="status">
-          <Icon icon="mdi:music-note-off-outline" />
+          <Icon :icon="mdiMusicNoteOffOutline" />
           <h2>这首歌暂时没有歌词</h2>
-          <p>可以返回继续浏览，或者换一首歌再回来看看。</p>
+          <p>切换歌曲后，歌词会自动更新。</p>
           <RouterLink to="/" class="btn-secondary">继续浏览</RouterLink>
         </div>
         <div v-else ref="scrollContainer" class="lyrics-scroll">
@@ -57,7 +57,7 @@
     </div>
 
     <div v-else class="no-song" role="status">
-      <span class="no-song-icon"><Icon icon="mdi:music-rest-off" /></span>
+      <span class="no-song-icon"><Icon :icon="mdiMusicNoteOffOutline" /></span>
       <h1>现在没有正在播放的歌曲</h1>
       <p>从发现或搜索中选一首歌，歌词会在这里跟随播放进度。</p>
       <RouterLink to="/search" class="btn-secondary">去搜索音乐</RouterLink>
@@ -68,7 +68,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import Icon from '../components/Icon.vue';
+import { mdiArrowLeft, mdiCloudAlertOutline, mdiMusicNoteOffOutline } from '@mdi/js';
 import axios from 'axios';
 import { usePlayerStore } from '../stores/player.js';
 import CoverArt from '../components/CoverArt.vue';
@@ -192,7 +193,7 @@ onUnmounted(stopSync);
   height: calc(100vh - var(--player-height));
   height: calc(100dvh - var(--player-height));
   min-height: 480px;
-  padding: 24px 32px 22px;
+  padding: 24px 32px 24px;
   background: var(--bg-base);
 }
 
@@ -200,7 +201,7 @@ onUnmounted(stopSync);
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   margin: -6px 0 10px -6px;
   padding: 0 6px;
@@ -247,7 +248,7 @@ onUnmounted(stopSync);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.song-artist { margin-top: 5px; color: var(--text-body); font-size: 14px; }
+.song-artist { margin-top: 4px; color: var(--text-body); font-size: 14px; }
 
 .lyrics-right {
   position: relative;
@@ -273,7 +274,7 @@ onUnmounted(stopSync);
   border-radius: 4px;
   text-align: left;
   font: inherit;
-  transition: background var(--transition-fast);
+  transition: background-color var(--transition-fast);
 }
 .lyrics-line::before {
   content: '';
@@ -299,7 +300,7 @@ onUnmounted(stopSync);
 .lyrics-line:hover .lyrics-text { color: var(--text-strong); }
 .lyrics-translation {
   display: block;
-  margin-top: 5px;
+  margin-top: 4px;
   color: var(--text-body);
   font-size: 16px;
   line-height: 1.55;
@@ -316,14 +317,14 @@ onUnmounted(stopSync);
   padding: 24px;
   text-align: center;
 }
-.lyrics-state > :deep(svg) { margin-bottom: 14px; color: var(--text-muted); font-size: 42px; }
-.lyrics-state h2 { color: var(--text-strong); font-size: 21px; }
+.lyrics-state > :deep(svg) { margin-bottom: 16px; color: var(--text-muted); font-size: 42px; }
+.lyrics-state h2 { color: var(--text-strong); font-size: 20px; }
 .lyrics-state p { max-width: 420px; margin-top: 8px; color: var(--text-body); font-size: 13px; line-height: 1.8; }
 .lyrics-state > button, .lyrics-state > a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  margin-top: 18px;
+  margin-top: 16px;
   padding: 0 18px;
   border: 1px solid var(--text-muted);
   border-radius: var(--radius-sm);
@@ -331,9 +332,8 @@ onUnmounted(stopSync);
   font-size: 13px;
 }
 .lyrics-state > button:hover, .lyrics-state > a:hover { border-color: var(--accent-soft); color: var(--text-strong); }
-.loading-lines { display: flex; flex-direction: column; gap: 16px; width: min(420px, 80%); margin-bottom: 18px; }
-.loading-lines span { display: block; height: 20px; border-radius: 5px; background: var(--bg-surface); animation: pulse 1.4s ease-in-out infinite alternate; }
-@keyframes pulse { from { opacity: 0.45; } to { opacity: 1; } }
+.loading-lines { display: flex; flex-direction: column; gap: 16px; width: min(420px, 80%); margin-bottom: 16px; }
+.loading-lines span { display: block; height: 20px; border-radius: 5px; background: var(--bg-surface); }
 
 .no-song {
   display: flex;
@@ -357,7 +357,7 @@ onUnmounted(stopSync);
   font-size: 38px;
 }
 .no-song h1 { color: var(--text-strong); font-size: 23px; }
-.no-song p { max-width: 420px; margin-top: 9px; color: var(--text-body); font-size: 13px; line-height: 1.8; }
+.no-song p { max-width: 420px; margin-top: 8px; color: var(--text-body); font-size: 13px; line-height: 1.8; }
 .no-song a { display: inline-flex; align-items: center; min-height: 44px; margin-top: 20px; padding: 0 18px; border: 1px solid var(--text-muted); border-radius: var(--radius-sm); color: var(--text-body); font-size: 13px; }
 .no-song a:hover { border-color: var(--accent-soft); color: var(--text-strong); }
 
@@ -386,10 +386,10 @@ onUnmounted(stopSync);
   .lyrics-right { flex: 1; width: 100%; max-width: none; min-height: 0; }
   .lyrics-line { padding: 10px 0 10px 14px; }
   .lyrics-line::before { top: 16px; bottom: 16px; }
-  .lyrics-text { font-size: 19px; line-height: 1.55; }
-  .lyrics-translation { font-size: 14px; margin-top: 3px; }
+  .lyrics-text { font-size: 18px; line-height: 1.55; }
+  .lyrics-translation { font-size: 14px; margin-top: 4px; }
   .lyrics-line.active .lyrics-text { font-size: 26px; line-height: 1.45; }
-  .no-song h1 { font-size: 21px; }
+  .no-song h1 { font-size: 20px; }
   .lyrics-state { min-height: 180px; }
 }
 </style>

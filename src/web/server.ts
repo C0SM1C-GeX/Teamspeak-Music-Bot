@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import cookieParser from "cookie-parser";
 import { WebSocketServer } from "ws";
+import packageInfo from "../../package.json" with { type: "json" };
 import type { BotManager } from "../bot/manager.js";
 import type { MusicProvider } from "../music/provider.js";
 import type { BotDatabase } from "../data/database.js";
@@ -75,7 +76,7 @@ export function createWebServer(options: WebServerOptions): WebServer {
 
   // ─── Public routes (no auth, no CSRF) ───────────────────────────────────
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", version: "0.2.0" });
+    res.json({ status: "ok", version: packageInfo.version });
   });
 
   app.get("/api/config/public-url", (_req, res) => {

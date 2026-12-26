@@ -1,13 +1,13 @@
 <template>
-  <div class="search-page">
+  <div class="search-page" :class="{ 'is-idle': !searched }">
     <header class="page-head">
       <h1>搜索</h1>
-      <p>在网易云音乐和 QQ 音乐中寻找下一首。</p>
+      <p>同时搜索网易云音乐和 QQ 音乐。</p>
     </header>
 
     <form class="search-form" role="search" @submit.prevent="doSearch">
       <div class="search-input-wrap">
-        <Icon icon="mdi:magnify" class="search-icon" aria-hidden="true" />
+        <Icon :icon="mdiMagnify" class="search-icon" aria-hidden="true" />
         <label class="sr-only" for="catalog-search">搜索歌曲、歌手、专辑或歌单</label>
         <input
           id="catalog-search"
@@ -16,8 +16,9 @@
           class="search-input"
           type="search"
           name="q"
+          enterkeyhint="search"
           autocomplete="off"
-          placeholder="搜索歌曲、歌手、专辑或歌单…"
+          placeholder="歌名、歌手、专辑或歌单"
         />
       </div>
       <button type="submit" class="btn-primary search-submit" :disabled="loading || !query.trim()">
@@ -32,9 +33,9 @@
     </div>
 
     <div v-else-if="error" class="state-panel" role="alert">
-      <Icon icon="mdi:cloud-alert-outline" />
-      <h2>搜索暂时没有完成</h2>
-      <p>无法连接到搜索服务。请检查网络后重试，已保留你的关键词。</p>
+      <Icon :icon="mdiCloudAlertOutline" />
+      <h2>搜索失败</h2>
+      <p>无法连接搜索服务，请检查网络后重试。</p>
       <button type="button" class="btn-secondary" @click="doSearch">重试</button>
     </div>
 
@@ -103,36 +104,32 @@
       </section>
 
       <div v-else class="state-panel compact" role="status">
-        <Icon icon="mdi:music-note-off-outline" />
+        <Icon :icon="mdiMusicNoteOffOutline" />
         <h2>这个来源没有{{ typeLabel(activeTab) }}结果</h2>
         <p>可以切换到另一个来源，或换一个更简短的关键词。</p>
       </div>
     </template>
 
     <div v-else-if="searched" class="state-panel" role="status">
-      <Icon icon="mdi:magnify-close" />
+      <Icon :icon="mdiMagnifyClose" />
       <h2>没有找到与“{{ lastQuery }}”相关的内容</h2>
       <p>检查关键词是否完整，或尝试歌手的其他作品、歌曲名的一部分。</p>
       <button type="button" class="btn-secondary" @click="focusInput">修改关键词</button>
     </div>
 
-    <div v-else class="state-panel guide-panel">
-      <Icon icon="mdi:music-search-outline" />
-      <h2>搜索整个音乐目录</h2>
-      <p>输入歌名、歌手、专辑或歌单名称。可以先试试这些关键词：</p>
-      <div class="suggestion-list" aria-label="搜索建议">
-        <button v-for="word in suggestions" :key="word" type="button" class="suggestion" @click="useSuggestion(word)">
-          {{ word }}
-        </button>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import Icon from '../components/Icon.vue';
+import {
+  mdiCloudAlertOutline,
+  mdiMagnify,
+  mdiMagnifyClose,
+  mdiMusicNoteOffOutline,
+} from '@mdi/js';
 import axios from 'axios';
 import { usePlayerStore, type Song, type Source } from '../stores/player.js';
 import SongCard from '../components/SongCard.vue';
@@ -146,7 +143,6 @@ const router = useRouter();
 
 const SOURCE_STORAGE_KEY = 'search-source';
 const sources: Source[] = ['netease', 'qq'];
-const suggestions = ['华语流行', '轻音乐', '周杰伦', '钢琴'];
 
 function loadSource(): Source {
   try {
@@ -202,11 +198,6 @@ async function focusInput() {
   searchInput.value?.select();
 }
 
-function useSuggestion(word: string) {
-  query.value = word;
-  void doSearch();
-}
-
 async function doSearch() {
   const q = query.value.trim();
   if (!q || loading.value) return;
@@ -246,17 +237,34 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.search-page { max-width: 1280px; margin: 0 auto; }
-.page-head { margin-bottom: 20px; }
-.page-head h1 { font-size: var(--fs-hero); letter-spacing: -0.025em; }
-.page-head p { margin-top: 7px; color: var(--text-body); font-size: 14px; }
+.search-page { max-width: 1120px; margin: 0 auto; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 16px;
+}
+.page-head h1 { font-size: var(--fs-hero); }
+.page-head p { color: var(--text-muted); font-size: 14px; }
+
+.is-idle {
+  max-width: 680px;
+  padding-top: clamp(24px, 20svh, 200px);
+
+  .page-head {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+}
 
 .search-form {
   display: flex;
   align-items: stretch;
-  gap: 10px;
-  max-width: 840px;
-  margin-bottom: 30px;
+  gap: 8px;
+  margin-bottom: 16px;
 }
 
 .search-input-wrap {
@@ -266,15 +274,16 @@ onMounted(() => {
   min-width: 0;
   height: 48px;
   padding: 0 16px;
-  border: 1px solid var(--text-muted);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   transition: border-color var(--transition-fast);
 }
 .search-input-wrap:focus-within { border-color: var(--accent-soft); }
-.search-icon { margin-right: 10px; flex-shrink: 0; color: var(--text-body); font-size: 22px; }
+.search-icon { margin-right: 8px; flex-shrink: 0; color: var(--text-muted); font-size: 18px; }
 .search-input {
   width: 100%;
+  min-width: 0;
   height: 100%;
   border: 0;
   outline: 0;
@@ -285,20 +294,20 @@ onMounted(() => {
 }
 .search-input::placeholder { color: var(--text-muted); }
 .search-input::-webkit-search-cancel-button { filter: grayscale(1); }
-.search-submit { flex-shrink: 0; min-height: 48px; padding: 0 28px; }
+.search-submit { flex: 0 0 88px; min-height: 48px; padding: 0 8px; }
 
 .result-controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 14px 24px;
-  margin-bottom: 16px;
+  gap: 4px 24px;
+  margin-bottom: 8px;
 }
 
 .type-tabs {
   display: flex;
   align-items: stretch;
-  gap: 22px;
+  gap: 24px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -312,6 +321,7 @@ onMounted(() => {
   white-space: nowrap;
 }
 .type-tab:hover { color: var(--text-strong); }
+.type-tab:focus-visible { outline-offset: -2px; }
 .type-tab.active { color: var(--text-strong); font-weight: 600; }
 .type-tab.active::after {
   content: '';
@@ -322,11 +332,11 @@ onMounted(() => {
   height: 2px;
   background: var(--accent-soft);
 }
-.tab-count { margin-left: 6px; color: var(--text-body); font-size: 12px; font-weight: 400; }
-.result-summary { margin-bottom: 14px; color: var(--text-body); font-size: 13px; }
+.tab-count { margin-left: 8px; color: var(--text-body); font-size: 12px; font-weight: 400; }
+.result-summary { margin-bottom: 12px; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
 
 .song-panel {
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
@@ -334,7 +344,7 @@ onMounted(() => {
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  gap: 24px 18px;
+  gap: 24px 16px;
 }
 .result-card {
   position: relative;
@@ -352,7 +362,7 @@ onMounted(() => {
   width: 100% !important;
   height: auto !important;
   aspect-ratio: 1 / 1;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .card-name {
   display: -webkit-box;
@@ -367,12 +377,9 @@ onMounted(() => {
 .card-sub { margin-top: 4px; color: var(--text-body); font-size: 12px; }
 .platform-badge {
   align-self: flex-start;
-  margin-top: 7px;
-  padding: 2px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  color: var(--text-body);
-  font-size: 11px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -380,62 +387,51 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 840px;
-  margin: 28px 0;
-  padding: 50px 24px;
-  border: 1px dashed var(--border-subtle);
+  padding: 40px 24px;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   text-align: center;
+  overflow-wrap: anywhere;
 }
-.state-panel > :first-child { margin-bottom: 14px; color: var(--text-muted); font-size: 48px; }
-.state-panel h2 { color: var(--text-strong); font-size: 19px; }
+.state-panel > svg { margin-bottom: 12px; color: var(--text-muted); font-size: 32px; }
+.state-panel h2 { color: var(--text-strong); font-size: 18px; }
 .state-panel p { max-width: 560px; margin-top: 8px; color: var(--text-body); font-size: 13px; line-height: 1.8; }
 .state-panel > button { margin-top: 20px; min-height: 44px; }
-.state-panel.compact { margin-top: 0; padding: 36px 20px; }
-.state-panel.compact > :first-child { font-size: 34px; }
-
-.guide-panel { border-style: solid; background: var(--bg-surface); }
-.suggestion-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
-.suggestion {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  color: var(--text-body);
-  font-size: 13px;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
-}
-.suggestion:hover { border-color: var(--accent-soft); color: var(--text-strong); }
+.state-panel.compact { padding: 32px 20px; }
 
 .skeleton-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   min-height: 64px;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .skeleton-row:last-child { border-bottom: 0; }
-.skeleton-block { background: var(--bg-elevated); animation: pulse 1.4s ease-in-out infinite alternate; }
+.skeleton-block { background: var(--bg-elevated); }
 .skeleton-block.cover { width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0; }
 .skeleton-lines { flex: 1; }
 .skeleton-block.line { width: 46%; max-width: 360px; height: 12px; border-radius: 4px; }
 .skeleton-block.short { width: 24%; margin-top: 8px; }
-@keyframes pulse { from { opacity: 0.45; } to { opacity: 1; } }
 
 @media (max-width: 760px) {
-  .page-head h1 { font-size: 29px; }
-  .search-form { gap: 8px; margin-bottom: 22px; }
-  .search-submit { padding: 0 18px; }
-  .result-controls { gap: 12px; }
-  .type-tabs { gap: 20px; max-width: 100%; }
-  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 13px; }
-  .state-panel { margin: 18px 0; padding: 36px 18px; }
-  .state-panel h2 { font-size: 18px; }
+  .is-idle { padding-top: clamp(16px, 12svh, 96px); }
+  .is-idle .page-head { margin-bottom: 20px; }
+  .page-head { gap: 4px 12px; }
+  .page-head h1 { font-size: 24px; }
+  .page-head p { font-size: 13px; }
+  .search-input-wrap { height: 44px; padding: 0 12px; }
+  .search-input { font-size: 16px; }
+  .search-input::placeholder { font-size: 14px; }
+  .search-form { margin-bottom: 12px; }
+  .search-submit { flex-basis: 68px; min-height: 44px; }
+  .result-controls { column-gap: 12px; }
+  .type-tabs { gap: 16px; max-width: 100%; }
+  .tab-count { margin-left: 4px; }
+  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  .state-panel { padding: 32px 16px; }
 }
-@media (max-width: 380px) {
-  .search-form { flex-wrap: wrap; }
-  .search-input-wrap { flex-basis: 100%; }
-  .search-submit { width: 100%; }
+@media (max-width: 360px) {
+  .search-icon { display: none; }
 }
 </style>

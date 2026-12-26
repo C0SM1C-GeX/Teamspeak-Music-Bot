@@ -45,7 +45,7 @@
       <div class="player-center">
         <span class="time-display time-current" aria-hidden="true">{{ formatTime(currentElapsed) }}</span>
         <button type="button" class="control-btn" aria-label="上一首" @click="store.prev()">
-          <Icon icon="mdi:skip-previous" />
+          <Icon :icon="mdiSkipPrevious" />
         </button>
         <button
           type="button"
@@ -53,10 +53,10 @@
           :aria-label="store.isPlaying ? '暂停' : '播放'"
           @click="togglePlay"
         >
-          <Icon :icon="store.isPlaying ? 'mdi:pause' : 'mdi:play'" />
+          <Icon :icon="store.isPlaying ? mdiPause : mdiPlay" />
         </button>
         <button type="button" class="control-btn" aria-label="下一首" @click="store.next()">
-          <Icon icon="mdi:skip-next" />
+          <Icon :icon="mdiSkipNext" />
         </button>
         <button type="button" class="control-btn mode-btn" :title="modeLabel" :aria-label="`播放模式：${modeLabel}`" @click="cycleMode">
           <Icon :icon="modeIcon" />
@@ -66,7 +66,7 @@
       </div>
 
       <div class="player-right">
-        <Icon icon="mdi:volume-high" class="volume-icon" aria-hidden="true" />
+        <Icon :icon="mdiVolumeHigh" class="volume-icon" aria-hidden="true" />
         <input
           type="range"
           min="0"
@@ -85,7 +85,7 @@
           title="播放队列"
           @click="showQueue = !showQueue"
         >
-          <Icon icon="mdi:playlist-music" />
+          <Icon :icon="mdiPlaylistMusic" />
         </button>
         <button
           type="button"
@@ -95,7 +95,7 @@
           title="歌词"
           @click="toggleLyrics"
         >
-          <Icon icon="mdi:microphone-outline" />
+          <Icon :icon="mdiMicrophoneOutline" />
         </button>
       </div>
     </section>
@@ -104,7 +104,20 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import {
+  mdiArrowRight,
+  mdiMicrophoneOutline,
+  mdiPause,
+  mdiPlay,
+  mdiPlaylistMusic,
+  mdiRepeat,
+  mdiShuffle,
+  mdiShuffleVariant,
+  mdiSkipNext,
+  mdiSkipPrevious,
+  mdiVolumeHigh,
+} from '@mdi/js';
 import { useRoute, useRouter } from 'vue-router';
 import { usePlayerStore } from '../stores/player.js';
 import CoverArt from './CoverArt.vue';
@@ -184,7 +197,7 @@ function onProgressHover(e: MouseEvent) {
   const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   const duration = currentSong.value?.duration ?? 0;
   progressTooltipVisible.value = true;
-  progressTooltipX.value = e.clientX - rect.left;
+  progressTooltipX.value = Math.max(32, Math.min(rect.width - 32, e.clientX - rect.left));
   progressTooltipTime.value = formatTime(ratio * duration);
 }
 
@@ -211,10 +224,10 @@ function onVolumeChange(e: Event) {
 
 const modeOrder = ['seq', 'loop', 'random', 'rloop'] as const;
 const modeIcons: Record<string, string> = {
-  seq: 'mdi:arrow-right',
-  loop: 'mdi:repeat',
-  random: 'mdi:shuffle',
-  rloop: 'mdi:shuffle-variant',
+  seq: mdiArrowRight,
+  loop: mdiRepeat,
+  random: mdiShuffle,
+  rloop: mdiShuffleVariant,
 };
 const modeLabels: Record<string, string> = {
   seq: '顺序',
@@ -263,8 +276,7 @@ function cycleMode() {
   z-index: 2;
   display: flex;
   align-items: center;
-  height: 14px;
-  padding: 0 8px;
+  height: 16px;
   cursor: pointer;
   outline-offset: -2px;
 }
@@ -272,15 +284,9 @@ function cycleMode() {
 .progress-bar-bg {
   position: relative;
   width: 100%;
-  height: 2px;
+  height: 4px;
   border-radius: 2px;
   background: var(--border-subtle);
-  transition: height var(--transition-fast);
-}
-
-.progress-bar-container:hover .progress-bar-bg,
-.progress-bar-container:focus-visible .progress-bar-bg {
-  height: 4px;
 }
 
 .progress-bar-fill {
@@ -294,10 +300,9 @@ function cycleMode() {
   top: 50%;
   width: 10px;
   height: 10px;
-  margin-left: -5px;
+  margin-left: -4px;
   border-radius: 50%;
   background: var(--live);
-  box-shadow: 0 0 0 4px rgba(209, 242, 106, 0.14);
   opacity: 0;
   transform: translateY(-50%);
   transition: opacity var(--transition-fast);
@@ -311,12 +316,12 @@ function cycleMode() {
 .progress-tooltip {
   position: absolute;
   bottom: 16px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
   background: var(--bg-base);
   color: var(--text-strong);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   transform: translateX(-50%);
   pointer-events: none;
@@ -357,7 +362,7 @@ function cycleMode() {
 .song-artist {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   color: var(--text-body);
   font-size: 12px;
@@ -367,11 +372,11 @@ function cycleMode() {
   flex-shrink: 0;
   max-width: 92px;
   overflow: hidden;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   color: var(--text-body);
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
 }
 
@@ -383,9 +388,10 @@ function cycleMode() {
 }
 
 .time-display {
-  min-width: 34px;
+  min-width: 40px;
+  font-family: var(--font-mono);
   color: var(--text-body);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -399,8 +405,8 @@ function cycleMode() {
   height: 44px;
   border-radius: var(--radius-sm);
   color: var(--text-body);
-  font-size: 21px;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  font-size: 20px;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .control-btn:hover {
@@ -424,7 +430,6 @@ function cycleMode() {
   background: var(--live);
   color: var(--live-ink);
   font-size: 24px;
-  box-shadow: 0 4px 16px rgba(209, 242, 106, 0.2);
 }
 
 .play-btn:hover {
@@ -434,12 +439,12 @@ function cycleMode() {
 .mode-btn {
   width: auto;
   padding: 0 8px;
-  font-size: 19px;
+  font-size: 18px;
 }
 
 .mode-label {
   color: var(--text-body);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -447,7 +452,7 @@ function cycleMode() {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -458,9 +463,9 @@ function cycleMode() {
 }
 
 .volume-slider {
-  width: 86px;
+  width: 88px;
   height: 44px;
-  accent-color: var(--live);
+  accent-color: var(--text-body);
   cursor: pointer;
 }
 

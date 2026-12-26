@@ -41,22 +41,19 @@ defineEmits<{
 .source-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .source-tab {
-  min-height: 38px;
-  padding: 0 15px;
+  min-height: 32px;
+  padding: 0 12px;
   border-radius: 6px;
   color: var(--text-body);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .source-tab:hover {
@@ -64,17 +61,16 @@ defineEmits<{
 }
 
 .source-tab.active {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--bg-elevated);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
 .source-tab-label {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
-  padding: 0 12px;
-  color: var(--text-body);
+  min-height: 32px;
+  color: var(--text-muted);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -82,7 +78,7 @@ defineEmits<{
 @media (max-width: 600px) {
   .source-tab {
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 12px;
   }
 
   .source-tab-label {

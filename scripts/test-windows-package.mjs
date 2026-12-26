@@ -59,7 +59,9 @@ try {
     assert.match(logs, /TSMusicBot started/, logs);
     assert.match(logs, /NetEase Cloud Music API started/);
     assert.match(logs, /QQ Music API started/);
-    assert.equal((await (await fetch(base + "/api/health")).json()).status, "ok");
+    const health = await (await fetch(base + "/api/health")).json();
+    assert.equal(health.status, "ok");
+    assert.equal(health.version, JSON.parse(readFileSync(join(app, "package.json"), "utf8")).version);
     assert.equal((await (await fetch(base + "/api/session/needs-setup")).json()).needsSetup, true);
     assert.match(await (await fetch(base + "/first-run")).text(), /<title>TSMusicBot<\/title>/);
     const setup = await fetch(base + "/api/session/setup", {

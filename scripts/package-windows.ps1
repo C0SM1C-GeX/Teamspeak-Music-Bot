@@ -55,9 +55,17 @@ try {
         [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
 
     Write-Host '[4/4] Compiling the Windows launcher...'
+    $version = (Get-Content -LiteralPath "$app\package.json" -Raw | ConvertFrom-Json).version
+    $numericVersion = ([version]($version -split '[-+]')[0]).ToString()
     Push-Location $work
     try {
-        & $compiler /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 /out:TSMusicBot.exe /resource:payload.zip,payload.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WindowsLauncher.cs"
+        @"
+using System.Reflection;
+[assembly: AssemblyVersion("$numericVersion")]
+[assembly: AssemblyFileVersion("$numericVersion")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath Version.cs -Encoding UTF8
+        & $compiler /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 /out:TSMusicBot.exe /resource:payload.zip,payload.zip /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\WindowsLauncher.cs" Version.cs
         if ($LASTEXITCODE) { throw 'Launcher compilation failed.' }
         New-Item -ItemType Directory -Path (Split-Path $output) -Force | Out-Null
         Copy-Item TSMusicBot.exe -Destination $output -Force

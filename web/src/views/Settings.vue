@@ -1,19 +1,29 @@
 <template>
   <div class="settings-page">
     <header class="page-heading">
-      <p class="eyebrow">控制台</p>
       <h1>设置</h1>
-      <p class="page-lead">{{ session.isAdmin.value ? '管理账户、机器人、音乐服务和成员权限。' : '管理个人账户和登录密码。' }}</p>
     </header>
 
     <div class="settings-layout">
       <aside class="settings-nav" aria-label="设置分组">
-        <nav class="settings-nav-inner">
+        <button
+          v-if="navItems.length > 1"
+          type="button"
+          class="nav-arrow"
+          aria-label="向左滚动设置标签"
+          aria-controls="settings-tabs"
+          :disabled="!canScrollLeft"
+          @click="pageTabs(-1)"
+        >
+          <Icon :icon="mdiChevronLeft" />
+        </button>
+        <nav id="settings-tabs" ref="tabStrip" class="settings-nav-inner" aria-label="设置导航" @scroll.passive="updateArrows">
           <button
             v-for="item in navItems"
             :key="item.id"
             type="button"
             class="nav-item"
+            :aria-controls="item.id"
             :class="{ active: activeSection === item.id }"
             :aria-current="activeSection === item.id ? 'true' : undefined"
             @click="scrollToSection(item.id)"
@@ -22,6 +32,17 @@
             <span>{{ item.label }}</span>
           </button>
         </nav>
+        <button
+          v-if="navItems.length > 1"
+          type="button"
+          class="nav-arrow"
+          aria-label="向右滚动设置标签"
+          aria-controls="settings-tabs"
+          :disabled="!canScrollRight"
+          @click="pageTabs(1)"
+        >
+          <Icon :icon="mdiChevronRight" />
+        </button>
       </aside>
 
       <div class="settings-content">
@@ -34,7 +55,7 @@
 
           <div class="account-summary">
             <div class="account-mark" aria-hidden="true">
-              <Icon icon="mdi:account-outline" />
+              <Icon :icon="mdiAccountOutline" />
             </div>
             <dl class="account-facts">
               <div>
@@ -56,12 +77,12 @@
               :disabled="loggingOut"
               @click="onLogoutAccount"
             >
-              <Icon icon="mdi:logout" aria-hidden="true" />
+              <Icon :icon="mdiLogout" aria-hidden="true" />
               {{ loggingOut ? '正在退出…' : '退出登录' }}
             </button>
           </div>
           <p v-if="accountLogoutError" class="inline-error" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ accountLogoutError }}</span>
           </p>
 
@@ -114,11 +135,11 @@
                 />
               </div>
               <p v-if="ownPwError" class="inline-error" role="alert">
-                <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                 <span>{{ ownPwError }}</span>
               </p>
               <p v-else-if="ownPwSuccess" class="inline-success" role="status">
-                <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+                <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
                 <span>{{ ownPwSuccess }}</span>
               </p>
               <div class="form-footer">
@@ -132,45 +153,37 @@
 
         <!-- Bots -->
         <section v-if="session.isAdmin.value" id="bots" class="settings-card" aria-labelledby="bots-title">
-          <div class="section-heading heading-with-action">
+          <div class="section-heading heading-with-action" :class="{ 'bots-empty': showEmptyBots }">
             <div>
               <h2 id="bots-title">机器人</h2>
-              <p>创建、启动和维护 TeamSpeak 音乐机器人。</p>
+              <p v-if="showEmptyBots">还没有机器人。创建后即可连接 TeamSpeak 服务器。</p>
+              <p v-else>管理 TeamSpeak 连接和机器人配置。</p>
             </div>
             <button type="button" class="btn btn-primary" @click="openCreateBot">
-              <Icon icon="mdi:plus" aria-hidden="true" />
+              <Icon :icon="mdiPlus" aria-hidden="true" />
               创建机器人
             </button>
           </div>
 
           <div v-if="botsLoading && store.bots.length === 0" class="state-box" role="status">
-            <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+            <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
             <span>正在读取机器人…</span>
           </div>
           <div v-else-if="botsLoadError && store.bots.length === 0" class="state-box" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ botsLoadError }}</span>
             <button type="button" class="btn-link" @click="refreshBots()">重试</button>
           </div>
-          <div v-else-if="store.bots.length === 0" class="empty-state">
-            <div class="empty-mark" aria-hidden="true"><Icon icon="mdi:robot-outline" /></div>
-            <h3>还没有机器人</h3>
-            <p>创建一个实例，并连接到你的 TeamSpeak 服务器。</p>
-            <button type="button" class="btn btn-primary" @click="openCreateBot">
-              <Icon icon="mdi:plus" aria-hidden="true" />
-              创建第一个机器人
-            </button>
-          </div>
-          <template v-else>
+          <template v-else-if="store.bots.length">
             <p v-if="botsLoadError" class="inline-error" role="alert">
-              <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+              <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
               <span>{{ botsLoadError }}</span>
               <button type="button" class="btn-link" @click="refreshBots()">重试</button>
             </p>
             <div class="bot-list">
               <div v-for="bot in store.bots" :key="bot.id" class="bot-row">
                 <div class="bot-main">
-                  <div class="bot-mark" aria-hidden="true"><Icon icon="mdi:robot-outline" /></div>
+                  <div class="bot-mark" aria-hidden="true"><Icon :icon="mdiRobotOutline" /></div>
                   <div class="bot-copy">
                     <span class="bot-name">{{ bot.name }}</span>
                     <span class="status-pill" :class="`is-${botStatusKey(bot)}`">
@@ -185,11 +198,11 @@
                     class="btn btn-secondary btn-small"
                     @click="toggleBot(bot)"
                   >
-                    <Icon :icon="bot.connected ? 'mdi:stop' : 'mdi:play'" aria-hidden="true" />
+                    <Icon :icon="bot.connected ? mdiStop : mdiPlay" aria-hidden="true" />
                     {{ bot.connected ? '停止' : '启动' }}
                   </button>
                   <button type="button" class="btn btn-secondary btn-small" @click="openEditBot(bot)">
-                    <Icon icon="mdi:pencil-outline" aria-hidden="true" />
+                    <Icon :icon="mdiPencilOutline" aria-hidden="true" />
                     编辑
                   </button>
                   <div class="bot-more">
@@ -201,7 +214,7 @@
                       :aria-label="`${bot.name} 的更多操作`"
                       @click="toggleBotMenu(bot.id)"
                     >
-                      <Icon icon="mdi:dots-horizontal" aria-hidden="true" />
+                      <Icon :icon="mdiDotsHorizontal" aria-hidden="true" />
                       更多
                     </button>
                     <div v-if="openBotMenuId === bot.id" class="more-menu" role="menu">
@@ -211,7 +224,7 @@
                         role="menuitem"
                         @click="requestDeleteBot(bot)"
                       >
-                        <Icon icon="mdi:trash-can-outline" aria-hidden="true" />
+                        <Icon :icon="mdiTrashCanOutline" aria-hidden="true" />
                         删除机器人
                       </button>
                     </div>
@@ -235,19 +248,19 @@
                     @click="toggleProfileExpanded(bot.id)"
                   >
                     <Icon
-                      :icon="profileExpanded[bot.id] ? 'mdi:chevron-down' : 'mdi:chevron-right'"
+                      :icon="profileExpanded[bot.id] ? mdiChevronDown : mdiChevronRight"
                       aria-hidden="true"
                     />
                     <span>{{ bot.name }}</span>
                   </button>
                   <div v-if="profileExpanded[bot.id]" :id="`profile-panel-${bot.id}`" class="profile-body">
                     <div v-if="profileLoadError[bot.id]" class="inline-error" role="alert">
-                      <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                      <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                       <span>{{ profileLoadError[bot.id] }}</span>
                       <button type="button" class="btn-link" @click="loadProfileConfig(bot.id)">重试</button>
                     </div>
                     <div v-else-if="!profileConfigs[bot.id]" class="state-box compact" role="status">
-                      <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+                      <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
                       <span>正在读取 Profile 设置…</span>
                     </div>
                     <template v-else>
@@ -257,7 +270,7 @@
                             <span class="switch-label">{{ t.label }}</span>
                             <span class="switch-hint">{{ t.hint }}</span>
                             <span v-if="t.warning" class="switch-warning">
-                              <Icon icon="mdi:volume-high" aria-hidden="true" />
+                              <Icon :icon="mdiVolumeHigh" aria-hidden="true" />
                               {{ t.warning }}
                             </span>
                           </span>
@@ -296,11 +309,11 @@
           </div>
 
           <div v-if="musicActionError" class="inline-error" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ musicActionError }}</span>
           </div>
           <div v-if="authStatusError" class="inline-error" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ authStatusError }}</span>
             <button type="button" class="btn-link" @click="checkAuthStatus()">重试</button>
           </div>
@@ -310,7 +323,7 @@
             <article class="provider-panel" aria-labelledby="netease-heading">
               <header class="provider-head">
                 <div class="provider-identity">
-                  <div class="provider-mark" aria-hidden="true"><Icon icon="mdi:cloud-outline" /></div>
+                  <div class="provider-mark" aria-hidden="true"><Icon :icon="mdiCloudOutline" /></div>
                   <div class="provider-copy">
                     <h3 id="netease-heading">网易云音乐</h3>
                     <div class="provider-account">
@@ -324,12 +337,12 @@
                           height="24"
                         />
                         <span class="status-pill is-playing">
-                          <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+                          <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
                           {{ neteaseAuth.nickname || '已登录' }}
                         </span>
                       </template>
                       <span v-else class="status-pill">
-                        <Icon icon="mdi:circle-outline" aria-hidden="true" />
+                        <Icon :icon="mdiCircleOutline" aria-hidden="true" />
                         未登录
                       </span>
                     </div>
@@ -342,7 +355,7 @@
                   :disabled="musicLogout === 'netease'"
                   @click="logoutMusic('netease')"
                 >
-                  <Icon icon="mdi:logout" aria-hidden="true" />
+                  <Icon :icon="mdiLogout" aria-hidden="true" />
                   {{ musicLogout === 'netease' ? '退出中…' : '退出登录' }}
                 </button>
               </header>
@@ -356,7 +369,7 @@
                   :disabled="neteaseQr.loading"
                   @click="startQrLogin('netease')"
                 >
-                  <Icon icon="mdi:qrcode" aria-hidden="true" />
+                  <Icon :icon="mdiQrcode" aria-hidden="true" />
                   扫码登录
                 </button>
                 <button
@@ -366,19 +379,19 @@
                   :aria-pressed="neteaseLoginMode === 'cookie'"
                   @click="neteaseLoginMode = 'cookie'"
                 >
-                  <Icon icon="mdi:cookie-outline" aria-hidden="true" />
+                  <Icon :icon="mdiCookieOutline" aria-hidden="true" />
                   Cookie 登录
                 </button>
               </div>
 
               <div v-if="neteaseLoginMode === 'qr'" class="login-panel qr-layout">
                 <div v-if="neteaseQr.loading" class="state-box" role="status">
-                  <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+                  <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
                   <span>正在生成二维码…</span>
                 </div>
                 <template v-else-if="neteaseQr.error">
                   <div class="state-box" role="alert">
-                    <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                    <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                     <span>{{ neteaseQr.error }}</span>
                     <button type="button" class="btn btn-secondary btn-small" @click="startQrLogin('netease')">
                       重新生成
@@ -426,11 +439,11 @@
                   </p>
                 </div>
                 <p v-if="cookieUi.netease.error" class="inline-error" role="alert">
-                  <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                  <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                   <span>{{ cookieUi.netease.error }}</span>
                 </p>
                 <p v-else-if="cookieUi.netease.success" class="inline-success" role="status">
-                  <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+                  <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
                   <span>{{ cookieUi.netease.success }}</span>
                 </p>
                 <div class="form-footer">
@@ -451,7 +464,7 @@
             <article class="provider-panel" aria-labelledby="qq-heading">
               <header class="provider-head">
                 <div class="provider-identity">
-                  <div class="provider-mark" aria-hidden="true"><Icon icon="mdi:music-circle-outline" /></div>
+                  <div class="provider-mark" aria-hidden="true"><Icon :icon="mdiMusicCircleOutline" /></div>
                   <div class="provider-copy">
                     <h3 id="qq-heading">QQ 音乐</h3>
                     <div class="provider-account">
@@ -465,12 +478,12 @@
                           height="24"
                         />
                         <span class="status-pill is-playing">
-                          <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+                          <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
                           {{ qqAuth.nickname || '已登录' }}
                         </span>
                       </template>
                       <span v-else class="status-pill">
-                        <Icon icon="mdi:circle-outline" aria-hidden="true" />
+                        <Icon :icon="mdiCircleOutline" aria-hidden="true" />
                         未登录
                       </span>
                     </div>
@@ -483,7 +496,7 @@
                   :disabled="musicLogout === 'qq'"
                   @click="logoutMusic('qq')"
                 >
-                  <Icon icon="mdi:logout" aria-hidden="true" />
+                  <Icon :icon="mdiLogout" aria-hidden="true" />
                   {{ musicLogout === 'qq' ? '退出中…' : '退出登录' }}
                 </button>
               </header>
@@ -497,7 +510,7 @@
                   :disabled="qqQr.loading"
                   @click="startQrLogin('qq')"
                 >
-                  <Icon icon="mdi:qrcode" aria-hidden="true" />
+                  <Icon :icon="mdiQrcode" aria-hidden="true" />
                   扫码登录
                 </button>
                 <button
@@ -507,19 +520,19 @@
                   :aria-pressed="qqLoginMode === 'cookie'"
                   @click="qqLoginMode = 'cookie'"
                 >
-                  <Icon icon="mdi:cookie-outline" aria-hidden="true" />
+                  <Icon :icon="mdiCookieOutline" aria-hidden="true" />
                   Cookie 登录
                 </button>
               </div>
 
               <div v-if="qqLoginMode === 'qr'" class="login-panel qr-layout">
                 <div v-if="qqQr.loading" class="state-box" role="status">
-                  <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+                  <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
                   <span>正在生成二维码…</span>
                 </div>
                 <template v-else-if="qqQr.error">
                   <div class="state-box" role="alert">
-                    <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                    <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                     <span>{{ qqQr.error }}</span>
                     <button type="button" class="btn btn-secondary btn-small" @click="startQrLogin('qq')">
                       重新生成
@@ -567,11 +580,11 @@
                   </p>
                 </div>
                 <p v-if="cookieUi.qq.error" class="inline-error" role="alert">
-                  <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                  <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                   <span>{{ cookieUi.qq.error }}</span>
                 </p>
                 <p v-else-if="cookieUi.qq.success" class="inline-success" role="status">
-                  <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+                  <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
                   <span>{{ cookieUi.qq.success }}</span>
                 </p>
                 <div class="form-footer">
@@ -611,7 +624,7 @@
               </button>
             </div>
             <p v-if="qualityError" class="inline-error" role="alert">
-              <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+              <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
               <span>{{ qualityError }}</span>
               <button type="button" class="btn-link" @click="loadQuality">重试</button>
             </p>
@@ -651,11 +664,11 @@
             </div>
           </div>
           <p v-if="idleError" class="inline-error" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ idleError }}</span>
           </p>
           <p v-else-if="idleSuccess" class="inline-success" role="status">
-            <Icon icon="mdi:check-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiCheckCircleOutline" aria-hidden="true" />
             <span>{{ idleSuccess }}</span>
           </p>
 
@@ -689,11 +702,11 @@
 
           <div class="member-list">
             <div v-if="userLoading && userList.length === 0" class="state-box" role="status">
-              <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+              <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
               <span>正在读取成员…</span>
             </div>
             <div v-else-if="userLoadError && userList.length === 0" class="state-box" role="alert">
-              <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+              <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
               <span>{{ userLoadError }}</span>
               <button type="button" class="btn-link" @click="loadUsers()">重试</button>
             </div>
@@ -702,13 +715,13 @@
             </div>
             <template v-else>
               <p v-if="userLoadError" class="inline-error" role="alert">
-                <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                 <span>{{ userLoadError }}</span>
                 <button type="button" class="btn-link" @click="loadUsers()">重试</button>
               </p>
               <div v-for="u in userList" :key="u.id" class="member-row">
                 <div class="member-main">
-                  <div class="member-mark" aria-hidden="true"><Icon icon="mdi:account-outline" /></div>
+                  <div class="member-mark" aria-hidden="true"><Icon :icon="mdiAccountOutline" /></div>
                   <div class="member-copy">
                     <div class="member-name-line">
                       <span class="member-name">{{ u.username }}</span>
@@ -722,7 +735,7 @@
                 </div>
                 <div class="member-actions">
                   <button type="button" class="btn btn-secondary btn-small" @click="openResetPassword(u)">
-                    <Icon icon="mdi:lock-reset" aria-hidden="true" />
+                    <Icon :icon="mdiLockReset" aria-hidden="true" />
                     重置密码
                   </button>
                   <button
@@ -732,7 +745,7 @@
                     :title="isLastAdmin(u) ? '不能降级唯一的管理员' : (u.role === 'admin' ? '降级为成员' : '提升为管理员')"
                     @click="onToggleRole(u)"
                   >
-                    <Icon icon="mdi:account-cog-outline" aria-hidden="true" />
+                    <Icon :icon="mdiAccountCogOutline" aria-hidden="true" />
                     {{ u.role === 'admin' ? '降为成员' : '提升为管理员' }}
                   </button>
                   <button
@@ -743,14 +756,14 @@
                     :aria-label="`删除成员 ${u.username}`"
                     @click="onDeleteUser(u)"
                   >
-                    <Icon icon="mdi:trash-can-outline" aria-hidden="true" />
+                    <Icon :icon="mdiTrashCanOutline" aria-hidden="true" />
                   </button>
                 </div>
               </div>
             </template>
           </div>
           <p v-if="userMutationError" class="inline-error" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ userMutationError }}</span>
           </p>
 
@@ -796,7 +809,7 @@
                 </select>
               </div>
               <button class="btn btn-primary member-create-button" type="submit" :disabled="creatingUser">
-                <Icon icon="mdi:account-plus-outline" aria-hidden="true" />
+                <Icon :icon="mdiAccountPlusOutline" aria-hidden="true" />
                 {{ creatingUser ? '正在创建…' : '添加成员' }}
               </button>
             </form>
@@ -812,17 +825,17 @@
               <p>查看最近的管理操作，按时间倒序排列。</p>
             </div>
             <button type="button" class="btn btn-secondary btn-small" :disabled="auditLoading" @click="loadAudit">
-              <Icon icon="mdi:refresh" :class="{ spin: auditLoading }" aria-hidden="true" />
+              <Icon :icon="mdiRefresh" :class="{ spin: auditLoading }" aria-hidden="true" />
               {{ auditLoading ? '正在刷新…' : '刷新' }}
             </button>
           </div>
 
           <div v-if="auditLoading && auditEntries.length === 0" class="state-box" role="status">
-            <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+            <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
             <span>正在读取操作记录…</span>
           </div>
           <div v-else-if="auditLoadError && auditEntries.length === 0" class="state-box" role="alert">
-            <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+            <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
             <span>{{ auditLoadError }}</span>
             <button type="button" class="btn-link" @click="loadAudit">重试</button>
           </div>
@@ -831,7 +844,7 @@
           </div>
           <template v-else>
             <p v-if="auditLoadError" class="inline-error" role="alert">
-              <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+              <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
               <span>{{ auditLoadError }}</span>
               <button type="button" class="btn-link" @click="loadAudit">重试</button>
             </p>
@@ -882,13 +895,13 @@
               :disabled="botModal.saving"
               @click="closeBotModal"
             >
-              <Icon icon="mdi:close" aria-hidden="true" />
+              <Icon :icon="mdiClose" aria-hidden="true" />
             </button>
           </header>
           <form class="modal-form" novalidate @submit.prevent="saveBot">
             <div class="modal-body">
               <div v-if="botModal.loading" class="state-box" role="status">
-                <Icon icon="mdi:loading" class="spin" aria-hidden="true" />
+                <Icon :icon="mdiLoading" class="spin" aria-hidden="true" />
                 <span>正在读取机器人配置…</span>
               </div>
               <template v-else>
@@ -983,7 +996,7 @@
                   <AvatarUpload v-else v-model="newBotAvatar" />
                 </div>
                 <p v-if="botFormError" class="inline-error" role="alert">
-                  <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                  <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                   <span>{{ botFormError }}</span>
                 </p>
                 <p v-if="botModal.mode === 'edit'" class="field-hint">
@@ -1036,13 +1049,13 @@
               :disabled="resettingPw"
               @click="closeResetModal"
             >
-              <Icon icon="mdi:close" aria-hidden="true" />
+              <Icon :icon="mdiClose" aria-hidden="true" />
             </button>
           </header>
           <form class="modal-form" novalidate @submit.prevent="onConfirmReset">
             <div class="modal-body">
               <div class="modal-note">
-                <Icon icon="mdi:information-outline" aria-hidden="true" />
+                <Icon :icon="mdiInformationOutline" aria-hidden="true" />
                 <span>保存后，该成员的所有现有会话都会失效，需要重新登录。</span>
               </div>
               <div class="field">
@@ -1061,7 +1074,7 @@
                 <PasswordHint id="reset-member-password-hint" :password="resetPassword" />
               </div>
               <p v-if="resetError" class="inline-error" role="alert">
-                <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+                <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
                 <span>{{ resetError }}</span>
               </p>
             </div>
@@ -1086,7 +1099,7 @@
       confirm-label="登录音源"
       cancel-label="稍后再说"
       tone="primary"
-      icon="mdi:music-note-outline"
+      :icon="mdiMusicNoteOutline"
       @cancel="showMusicGuide = false"
       @confirm="goToMusic"
     />
@@ -1106,7 +1119,45 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import Icon from '../components/Icon.vue';
+import {
+  mdiAccountCircleOutline,
+  mdiAccountCogOutline,
+  mdiAccountGroupOutline,
+  mdiAccountOutline,
+  mdiAccountPlusOutline,
+  mdiAlertCircleOutline,
+  mdiCellphone,
+  mdiCheckCircleOutline,
+  mdiChevronDown,
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiCircleOutline,
+  mdiClipboardTextClockOutline,
+  mdiClose,
+  mdiCloudOutline,
+  mdiCookieOutline,
+  mdiDotsHorizontal,
+  mdiInformationOutline,
+  mdiLanDisconnect,
+  mdiLoading,
+  mdiLockReset,
+  mdiLogout,
+  mdiMusicCircleOutline,
+  mdiMusicNoteOutline,
+  mdiPause,
+  mdiPencilOutline,
+  mdiPlay,
+  mdiPlayCircleOutline,
+  mdiPlus,
+  mdiQrcode,
+  mdiQrcodeScan,
+  mdiRefresh,
+  mdiRobotOutline,
+  mdiStop,
+  mdiTrashCanOutline,
+  mdiVolumeHigh,
+} from '@mdi/js';
 import axios from 'axios';
 import QRCode from 'qrcode';
 import AvatarUpload from '../components/AvatarUpload.vue';
@@ -1129,16 +1180,43 @@ type ProviderPlatform = 'netease' | 'qq';
 type QrStatus = 'waiting' | 'scanned' | 'confirmed' | 'expired';
 
 const NAV_ITEMS: ReadonlyArray<{ id: SectionId; label: string; icon: string; adminOnly?: boolean }> = [
-  { id: 'account', label: '账户', icon: 'mdi:account-circle-outline' },
-  { id: 'bots', label: '机器人', icon: 'mdi:robot-outline', adminOnly: true },
-  { id: 'music', label: '音乐服务', icon: 'mdi:music-note-outline', adminOnly: true },
-  { id: 'playback', label: '播放行为', icon: 'mdi:play-circle-outline', adminOnly: true },
-  { id: 'members', label: '成员', icon: 'mdi:account-group-outline', adminOnly: true },
-  { id: 'audit', label: '审计日志', icon: 'mdi:clipboard-text-clock-outline', adminOnly: true },
+  { id: 'account', label: '账户', icon: mdiAccountCircleOutline },
+  { id: 'bots', label: '机器人', icon: mdiRobotOutline, adminOnly: true },
+  { id: 'music', label: '音乐服务', icon: mdiMusicNoteOutline, adminOnly: true },
+  { id: 'playback', label: '播放行为', icon: mdiPlayCircleOutline, adminOnly: true },
+  { id: 'members', label: '成员', icon: mdiAccountGroupOutline, adminOnly: true },
+  { id: 'audit', label: '审计日志', icon: mdiClipboardTextClockOutline, adminOnly: true },
 ];
 const navItems = computed(() => NAV_ITEMS.filter((item) => !item.adminOnly || session.isAdmin.value));
 const activeSection = ref<SectionId>('account');
+const tabStrip = ref<HTMLElement | null>(null);
+const canScrollLeft = ref(false);
+const canScrollRight = ref(false);
+let tabResizeObserver: ResizeObserver | undefined;
 let scrollRaf: number | null = null;
+
+function updateArrows() {
+  const strip = tabStrip.value;
+  if (!strip) return;
+  canScrollLeft.value = strip.scrollLeft > 1;
+  canScrollRight.value = strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
+}
+
+function pageTabs(direction: -1 | 1) {
+  const strip = tabStrip.value;
+  if (strip) strip.scrollBy({ left: direction * strip.clientWidth });
+}
+
+// Move only the tab strip. scrollIntoView here would also move the page.
+function revealActiveTab() {
+  const strip = tabStrip.value;
+  if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+  const tab = strip.querySelector<HTMLElement>('[aria-current="true"]');
+  if (!tab) return;
+  strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2 });
+}
+
+watch(activeSection, revealActiveTab, { flush: 'post' });
 
 function updateActiveSection() {
   const items = navItems.value;
@@ -1228,6 +1306,7 @@ async function goToMusic() {
   document.getElementById('music-title')?.focus({ preventScroll: true });
 }
 const botsLoadError = ref('');
+const showEmptyBots = computed(() => !store.bots.length && !botsLoading.value && !botsLoadError.value);
 const openBotMenuId = ref<string | null>(null);
 
 function botStatusKey(bot: BotStatus): 'offline' | 'playing' | 'paused' | 'online' {
@@ -1245,10 +1324,10 @@ function botStatusText(bot: BotStatus): string {
 }
 
 function botStatusIcon(bot: BotStatus): string {
-  if (!bot.connected) return 'mdi:lan-disconnect';
-  if (bot.playing) return 'mdi:volume-high';
-  if (bot.paused) return 'mdi:pause';
-  return 'mdi:check-circle-outline';
+  if (!bot.connected) return mdiLanDisconnect;
+  if (bot.playing) return mdiVolumeHigh;
+  if (bot.paused) return mdiPause;
+  return mdiCheckCircleOutline;
 }
 
 async function refreshBots(silent = false) {
@@ -1606,10 +1685,10 @@ function qrStatusText(platform: ProviderPlatform): string {
 
 function qrStatusIcon(platform: ProviderPlatform): string {
   const qr = getQrState(platform);
-  if (qr.status === 'confirmed') return 'mdi:check-circle-outline';
-  if (qr.status === 'expired') return 'mdi:refresh';
-  if (qr.status === 'scanned') return 'mdi:cellphone';
-  return 'mdi:qrcode-scan';
+  if (qr.status === 'confirmed') return mdiCheckCircleOutline;
+  if (qr.status === 'expired') return mdiRefresh;
+  if (qr.status === 'scanned') return mdiCellphone;
+  return mdiQrcodeScan;
 }
 
 function applyAuth(target: { loggedIn: boolean; nickname: string; avatarUrl: string }, data: unknown) {
@@ -2157,6 +2236,13 @@ function auditActionClass(action: string): string {
 /* -------------------------------------------------------------------------- */
 
 onMounted(() => {
+  if (tabStrip.value) {
+    tabResizeObserver = new ResizeObserver(() => {
+      revealActiveTab();
+      updateArrows();
+    });
+    tabResizeObserver.observe(tabStrip.value);
+  }
   window.addEventListener('scroll', onWindowScroll, { passive: true });
   window.addEventListener('resize', onWindowScroll);
   document.addEventListener('click', onDocumentClick);
@@ -2182,6 +2268,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  tabResizeObserver?.disconnect();
   window.removeEventListener('scroll', onWindowScroll);
   window.removeEventListener('resize', onWindowScroll);
   document.removeEventListener('click', onDocumentClick);
@@ -2199,43 +2286,20 @@ onBeforeUnmount(() => {
   margin: 0 auto;
 }
 
-.page-heading {
-  margin-bottom: 28px;
-
-  .eyebrow {
-    margin-bottom: 8px;
-  }
-
-  h1 {
-    font-size: 30px;
-    letter-spacing: -0.02em;
-  }
-
-  .page-lead {
-    margin-top: 10px;
-    color: var(--text-body);
-    font-size: 14px;
-  }
-}
-
-.eyebrow {
-  color: var(--accent-soft);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  line-height: 1.4;
-}
+.page-heading { margin-bottom: 24px; }
+.page-heading h1 { font-size: var(--fs-hero); }
+.eyebrow { color: var(--text-muted); font-size: 12px; }
 
 .settings-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
 
 .settings-nav {
   position: sticky;
-  top: calc(var(--topbar-height) + 24px);
+  top: 24px;
   z-index: 5;
 }
 
@@ -2245,23 +2309,25 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
+.nav-arrow { display: none; }
+
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--text-body);
   font-size: 14px;
   text-align: left;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 
   :deep(svg) {
     flex-shrink: 0;
-    font-size: 19px;
+    font-size: 18px;
   }
 
   &:hover {
@@ -2271,7 +2337,7 @@ onBeforeUnmount(() => {
 
   &.active {
     background: var(--accent-tint);
-    border-color: var(--accent-border);
+    border-color: var(--border-subtle);
     color: var(--text-strong);
     font-weight: 600;
 
@@ -2290,23 +2356,22 @@ onBeforeUnmount(() => {
 
 .settings-card {
   min-width: 0;
-  padding: 28px;
+  padding: 24px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
-  scroll-margin-top: calc(var(--topbar-height) + 24px);
+  scroll-margin-top: 24px;
 }
 
 .section-heading {
-  margin-bottom: 22px;
+  margin-bottom: 24px;
 
   h2 {
     font-size: 20px;
-    letter-spacing: -0.01em;
   }
 
   p {
-    margin-top: 7px;
+    margin-top: 8px;
     color: var(--text-body);
     font-size: 13px;
     line-height: 1.65;
@@ -2341,7 +2406,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 
   :deep(svg) {
     flex-shrink: 0;
@@ -2352,7 +2417,7 @@ onBeforeUnmount(() => {
 .btn-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
 
   &:hover:not(:disabled) {
     border-color: var(--accent-hover);
@@ -2398,8 +2463,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 14px;
-  padding: 10px 12px;
+  margin-top: 16px;
+  padding: 8px 12px;
   border-left: 3px solid var(--text-muted);
   color: var(--text-body);
   font-size: 13px;
@@ -2410,7 +2475,7 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     margin-top: 2px;
     color: var(--text-strong);
-    font-size: 17px;
+    font-size: 18px;
   }
 
   > .btn-link {
@@ -2430,9 +2495,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   min-height: 92px;
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-body);
@@ -2459,37 +2524,7 @@ onBeforeUnmount(() => {
   to { transform: rotate(360deg); }
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 42px 20px;
-  border: 1px dashed var(--border-subtle);
-  border-radius: var(--radius-md);
-  text-align: center;
-
-  .empty-mark {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    margin-bottom: 16px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 50%;
-    color: var(--text-strong);
-    font-size: 26px;
-  }
-
-  h3 {
-    font-size: 17px;
-  }
-
-  p {
-    margin: 8px 0 18px;
-    color: var(--text-body);
-    font-size: 13px;
-  }
-}
+.section-heading.bots-empty { margin-bottom: 0; }
 
 .sub-block {
   margin-top: 24px;
@@ -2505,7 +2540,7 @@ onBeforeUnmount(() => {
   }
 
   p {
-    margin-top: 6px;
+    margin-top: 8px;
     color: var(--text-body);
     font-size: 13px;
     line-height: 1.65;
@@ -2570,7 +2605,7 @@ onBeforeUnmount(() => {
   min-height: 24px;
   padding: 0 8px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   color: var(--text-body);
   font-size: 12px;
   font-weight: 600;
@@ -2590,7 +2625,7 @@ onBeforeUnmount(() => {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   margin-bottom: 16px;
 
@@ -2612,19 +2647,18 @@ onBeforeUnmount(() => {
 .text-area {
   width: 100%;
   min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--text-muted);
+  padding: 8px 12px;
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
   background: var(--bg-base);
   color: var(--text-body);
   font-size: 14px;
   line-height: 1.5;
   outline: none;
-  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
 
   &::placeholder {
-    color: var(--text-body);
-    opacity: 0.7;
+    color: var(--text-muted);
   }
 
   &:hover:not(:disabled) {
@@ -2633,7 +2667,7 @@ onBeforeUnmount(() => {
 
   &:focus {
     border-color: var(--accent-soft);
-    box-shadow: 0 0 0 3px var(--accent-tint);
+    outline: 1px solid var(--color-focus);
     color: var(--text-strong);
   }
 
@@ -2658,7 +2692,7 @@ onBeforeUnmount(() => {
 .form-footer {
   display: flex;
   justify-content: flex-end;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 /* Bots */
@@ -2674,8 +2708,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 16px;
+  padding: 16px 16px;
 
   & + .bot-row {
     border-top: 1px solid var(--border-subtle);
@@ -2716,11 +2750,11 @@ onBeforeUnmount(() => {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   color: var(--text-body);
   font-size: 12px;
   font-weight: 600;
@@ -2756,7 +2790,7 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 20;
   min-width: 176px;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -2824,7 +2858,7 @@ onBeforeUnmount(() => {
 }
 
 .profile-body {
-  padding: 4px 16px 18px 42px;
+  padding: 4px 16px 16px 44px;
 }
 
 .switch-grid {
@@ -2836,7 +2870,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--border-subtle);
   cursor: pointer;
@@ -2845,7 +2879,7 @@ onBeforeUnmount(() => {
 .switch-copy {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -2864,7 +2898,7 @@ onBeforeUnmount(() => {
 .switch-warning {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin-top: 2px;
   color: var(--text-body);
   font-size: 12px;
@@ -2889,12 +2923,12 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-shrink: 0;
   width: 44px;
-  height: 26px;
-  padding: 3px;
-  border: 1px solid var(--text-muted);
+  height: 28px;
+  padding: 4px;
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-full);
   background: var(--bg-base);
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 
   span {
     display: block;
@@ -2902,17 +2936,17 @@ onBeforeUnmount(() => {
     height: 18px;
     border-radius: 50%;
     background: var(--text-body);
-    transition: transform var(--transition-fast), background var(--transition-fast);
+    transition: transform var(--transition-fast), background-color var(--transition-fast);
   }
 }
 
 .switch-input:checked + .switch-control {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--live);
+  background: var(--live);
 
   span {
-    transform: translateX(18px);
-    background: #ffffff;
+    transform: translateX(16px);
+    background: var(--live-ink);
   }
 }
 
@@ -2926,8 +2960,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  padding-top: 14px;
+  gap: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -2978,7 +3012,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 
   h3 {
-    margin-bottom: 7px;
+    margin-bottom: 8px;
     font-size: 16px;
   }
 }
@@ -2987,7 +3021,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -3004,7 +3038,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 18px;
+  margin-top: 16px;
   padding: 4px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -3015,8 +3049,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 38px;
+  gap: 8px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: 4px;
   color: var(--text-body);
@@ -3024,7 +3058,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 
   :deep(svg) {
-    font-size: 17px;
+    font-size: 18px;
   }
 
   &:hover:not(:disabled) {
@@ -3033,13 +3067,13 @@ onBeforeUnmount(() => {
 
   &.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--ink-inverse);
   }
 }
 
 .login-panel {
   margin-top: 16px;
-  padding: 18px;
+  padding: 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -3049,7 +3083,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 22px;
+  gap: 24px;
   min-height: 124px;
 
   > .state-box {
@@ -3085,7 +3119,7 @@ onBeforeUnmount(() => {
 }
 
 .qr-help {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--text-body);
   font-size: 13px;
   line-height: 1.7;
@@ -3095,7 +3129,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
   margin-top: 16px;
   color: var(--text-body);
   font-size: 13px;
@@ -3105,7 +3139,7 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     margin-top: 2px;
     color: var(--text-strong);
-    font-size: 17px;
+    font-size: 18px;
   }
 
   &.is-confirmed {
@@ -3138,7 +3172,7 @@ onBeforeUnmount(() => {
 .quality-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .quality-option {
@@ -3147,13 +3181,13 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 4px;
   min-height: 66px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-base);
   color: var(--text-body);
   text-align: left;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 
   &:hover:not(:disabled) {
     border-color: var(--text-muted);
@@ -3193,7 +3227,7 @@ onBeforeUnmount(() => {
   }
 
   &.is-static {
-    padding-bottom: 6px;
+    padding-bottom: 8px;
   }
 }
 
@@ -3210,7 +3244,7 @@ onBeforeUnmount(() => {
   }
 
   p {
-    margin-top: 6px;
+    margin-top: 8px;
     color: var(--text-body);
     font-size: 13px;
     line-height: 1.7;
@@ -3221,7 +3255,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .number-input-wrap {
@@ -3256,7 +3290,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 16px 16px;
 
   & + .member-row {
     border-top: 1px solid var(--border-subtle);
@@ -3274,7 +3308,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: 8px 8px;
 }
 
 .member-created {
@@ -3312,7 +3346,7 @@ onBeforeUnmount(() => {
   grid-template-columns: 172px minmax(96px, 0.7fr) minmax(0, 2fr);
   gap: 16px;
   align-items: baseline;
-  padding: 13px 4px;
+  padding: 12px 4px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 13px;
   line-height: 1.6;
@@ -3331,7 +3365,6 @@ onBeforeUnmount(() => {
   color: var(--text-body);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 .audit-time,
@@ -3388,7 +3421,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px 18px;
+  padding: 24px 24px 16px;
   border-bottom: 1px solid var(--border-subtle);
 
   h2 {
@@ -3423,7 +3456,7 @@ onBeforeUnmount(() => {
 .modal-body {
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 24px 8px;
+  padding: 24px 24px 8px;
   overscroll-behavior: contain;
 }
 
@@ -3431,7 +3464,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   padding: 16px 24px 20px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -3448,9 +3481,9 @@ onBeforeUnmount(() => {
 .modal-note {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  margin-bottom: 18px;
-  padding: 11px 12px;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-base);
@@ -3499,7 +3532,9 @@ onBeforeUnmount(() => {
   }
 
   .settings-nav {
-    position: sticky;
+    display: flex;
+    align-items: center;
+    gap: 4px;
     top: var(--topbar-height);
     z-index: 30;
     margin: 0 -16px 18px;
@@ -3509,10 +3544,17 @@ onBeforeUnmount(() => {
     background: var(--bg-base);
   }
 
+  .nav-item:focus-visible { outline-offset: -2px; }
+
   .settings-nav-inner {
+    position: relative;
+    flex: 1;
+    min-width: 0;
     flex-direction: row;
-    gap: 8px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
     padding: 2px 0;
     scrollbar-width: none;
 
@@ -3522,32 +3564,54 @@ onBeforeUnmount(() => {
   }
 
   .nav-item {
-    flex: 0 0 auto;
+    flex: 1 0 auto;
+    justify-content: center;
+    gap: 4px;
     width: auto;
     min-height: 40px;
-    padding: 0 14px;
+    padding: 0 4px;
+    scroll-snap-align: start;
     border-color: var(--border-subtle);
-    border-radius: var(--radius-full);
     white-space: nowrap;
 
-    &.active {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #ffffff;
-
-      :deep(svg) {
-        color: #ffffff;
-      }
-    }
+    &:only-child { flex: none; padding: 0 12px; }
   }
 
   .settings-card {
-    scroll-margin-top: calc(var(--topbar-height) + 66px);
-    padding: 22px;
+    scroll-margin-top: calc(var(--topbar-height) + 68px);
+    padding: 24px;
   }
 
   .quality-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .settings-nav { padding-inline: 8px; }
+
+  .nav-arrow {
+    display: grid;
+    place-items: center;
+    flex: 0 0 36px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    color: var(--text-strong);
+    font-size: 20px;
+
+    &:disabled { opacity: 0.3; }
+    &:hover:not(:disabled) { background: var(--hover-bg); }
+  }
+
+  // Fit whole tabs between the arrows, including the 4px gaps.
+  .settings-nav-inner {
+    --visible-tabs: 2;
+    @media (min-width: 384px) { --visible-tabs: 3; }
+    @media (min-width: 480px) { --visible-tabs: 4; }
+    @media (min-width: 576px) { --visible-tabs: 5; }
+  }
+  .nav-item:not(:only-child) {
+    flex: 0 0 calc((100% + 4px) / var(--visible-tabs) - 4px);
   }
 }
 
@@ -3612,7 +3676,7 @@ onBeforeUnmount(() => {
   }
 
   .login-panel {
-    padding: 14px;
+    padding: 16px;
   }
 
   .qr-layout {
@@ -3654,7 +3718,7 @@ onBeforeUnmount(() => {
 
   .audit-row:not(.audit-head) {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 12px;
+    gap: 4px 12px;
   }
 
   .audit-time {
@@ -3689,8 +3753,8 @@ onBeforeUnmount(() => {
 
   .modal-heading,
   .modal-body {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .modal-actions {

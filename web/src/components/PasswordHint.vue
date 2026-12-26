@@ -13,6 +13,6 @@ const invalid = computed(() => hasUnsupportedCharacter(props.password) || hasUns
 </script>
 
 <style scoped>
-.password-hint { display: block; color: var(--text-body); font-size: 13px; line-height: 1.6; }
-.password-hint.invalid { color: #ff8080; }
+.password-hint { display: block; color: var(--text-muted); font-size: 13px; font-weight: 400; line-height: 1.6; }
+.password-hint.invalid { color: var(--danger-soft); }
 </style>

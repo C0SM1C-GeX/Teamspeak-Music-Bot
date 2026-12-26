@@ -1,7 +1,7 @@
 <template>
   <div ref="rootEl" class="song-card" :class="{ active, 'more-open': moreOpen }" @dblclick="$emit('play')">
     <div class="song-index" aria-hidden="true">
-      <Icon v-if="active" icon="mdi:volume-high" />
+      <Icon v-if="active" :icon="mdiVolumeHigh" />
       <template v-else>{{ index }}</template>
     </div>
     <CoverArt :url="song.coverUrl" :size="44" :radius="8" class="song-cover" />
@@ -19,13 +19,13 @@
     <div class="song-duration">{{ formatDuration(song.duration) }}</div>
     <div class="song-actions">
       <button type="button" class="action-btn" :aria-label="`播放 ${song.name}`" title="播放" @click.stop="$emit('play')">
-        <Icon icon="mdi:play" />
+        <Icon :icon="mdiPlay" />
       </button>
       <button type="button" class="action-btn action-more-desktop" :aria-label="`下一首播放 ${song.name}`" title="下一首播放" @click.stop="$emit('playNext')">
-        <Icon icon="mdi:playlist-play" />
+        <Icon :icon="mdiPlaylistPlay" />
       </button>
       <button type="button" class="action-btn action-more-desktop" :aria-label="`将 ${song.name} 添加到队列`" title="添加到队列" @click.stop="$emit('add')">
-        <Icon icon="mdi:playlist-plus" />
+        <Icon :icon="mdiPlaylistPlus" />
       </button>
       <button
         type="button"
@@ -36,15 +36,15 @@
         title="更多操作"
         @click.stop="moreOpen = !moreOpen"
       >
-        <Icon icon="mdi:dots-horizontal" />
+        <Icon :icon="mdiDotsHorizontal" />
       </button>
     </div>
     <div v-if="moreOpen" class="more-menu" role="menu" :aria-label="`${song.name} 的更多操作`" @click.stop>
       <button type="button" role="menuitem" class="more-item" @click="emitAndClose('playNext')">
-        <Icon icon="mdi:playlist-play" /> 下一首播放
+        <Icon :icon="mdiPlaylistPlay" /> 下一首播放
       </button>
       <button type="button" role="menuitem" class="more-item" @click="emitAndClose('add')">
-        <Icon icon="mdi:playlist-plus" /> 添加到队列
+        <Icon :icon="mdiPlaylistPlus" /> 添加到队列
       </button>
     </div>
   </div>
@@ -52,7 +52,14 @@
 
 <script setup lang="ts">
 import { ref, onBeforeUnmount, onMounted } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import {
+  mdiDotsHorizontal,
+  mdiPlay,
+  mdiPlaylistPlay,
+  mdiPlaylistPlus,
+  mdiVolumeHigh,
+} from '@mdi/js';
 import CoverArt from './CoverArt.vue';
 import { Song } from '../stores/player.js';
 
@@ -104,13 +111,14 @@ function formatDuration(seconds: number): string {
   grid-template-columns: 26px 44px minmax(120px, 1.5fr) minmax(100px, 1fr) 48px 124px;
   align-items: center;
   gap: 12px;
-  min-height: 62px;
+  min-height: 64px;
   padding: 8px 12px;
   background: var(--bg-surface);
-  transition: background var(--transition-fast);
+  transition: background-color var(--transition-fast);
   border-bottom: 1px solid var(--border-subtle);
 }
-.song-card:last-child { border-bottom: 0; }
+.song-card:first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.song-card:last-child { border-bottom: 0; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
 
 .song-card:hover,
 .song-card:focus-within,
@@ -134,15 +142,15 @@ function formatDuration(seconds: number): string {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.song-index :deep(svg) { color: var(--live); font-size: 17px; }
+.song-index :deep(svg) { color: var(--live); font-size: 18px; }
 .song-cover { display: block; }
 
 .song-info { min-width: 0; }
-.song-name-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.song-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .song-name {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-body);
+  color: var(--text-strong);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -150,11 +158,8 @@ function formatDuration(seconds: number): string {
 }
 .platform-badge {
   flex-shrink: 0;
-  padding: 1px 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  color: var(--text-body);
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
   line-height: 1.5;
 }
 .song-sub { display: flex; align-items: center; min-width: 0; margin-top: 4px; }
@@ -178,8 +183,8 @@ function formatDuration(seconds: number): string {
   height: 44px;
   border-radius: var(--radius-sm);
   color: inherit;
-  font-size: 19px;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  font-size: 18px;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 .action-btn:hover { background: var(--hover-bg); color: var(--text-strong); }
 .more-trigger, .more-menu { display: none; }
@@ -192,9 +197,9 @@ function formatDuration(seconds: number): string {
 @media (max-width: 640px) {
   .song-card {
     grid-template-columns: 40px minmax(0, 1fr) 44px 44px;
-    gap: 10px;
-    min-height: 62px;
-    padding: 8px 8px 8px 10px;
+    gap: 8px;
+    min-height: 64px;
+    padding: 8px;
   }
   .song-index, .song-album, .song-duration { display: none; }
   .song-cover { width: 40px !important; height: 40px !important; }
@@ -216,6 +221,7 @@ function formatDuration(seconds: number): string {
     grid-column: 4;
     grid-row: 1;
   }
+  .song-card:last-child .more-menu { top: auto; bottom: calc(100% - 2px); }
   .more-menu {
     position: absolute;
     top: calc(100% - 2px);
@@ -224,8 +230,8 @@ function formatDuration(seconds: number): string {
     display: flex;
     flex-direction: column;
     min-width: 190px;
-    padding: 5px;
-    border: 1px solid var(--text-muted);
+    padding: 4px;
+    border: 1px solid var(--border-input);
     border-radius: var(--radius-sm);
     background: var(--bg-elevated);
     box-shadow: var(--shadow-floating);
@@ -233,7 +239,7 @@ function formatDuration(seconds: number): string {
   .more-item {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     min-height: 44px;
     padding: 0 12px;
     border-radius: 5px;
@@ -243,6 +249,6 @@ function formatDuration(seconds: number): string {
     white-space: nowrap;
   }
   .more-item:hover { background: var(--accent-tint); }
-  .more-item :deep(svg) { font-size: 19px; }
+  .more-item :deep(svg) { font-size: 18px; }
 }
 </style>

@@ -30,11 +30,11 @@ TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份�
 
 **直接运行单文件版**
 
-下载 [TSMusicBot-v0.2.0-windows-x64.exe](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.0/TSMusicBot-v0.2.0-windows-x64.exe)，放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
+下载 [TSMusicBot-v0.2.1-windows-x64.exe](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-windows-x64.exe)，放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
 
 - `TSMusicBot\config.json` 和 `TSMusicBot\data\` 保存配置、账号及登录凭据。单文件版默认独立运行，不会导入源码目录的配置。分发给其他人时只发送 EXE。
 - 升级前停止程序并备份配置和数据，再用新 EXE 替换原文件。程序会更新 `TSMusicBot\app\`，请勿将个人文件放在该目录中。
-- 只解压可运行 `TSMusicBot-v0.2.0-windows-x64.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot-v0.2.0-windows-x64.exe --no-browser`。
+- 只解压可运行 `TSMusicBot-v0.2.1-windows-x64.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot-v0.2.1-windows-x64.exe --no-browser`。
 
 **从源码安装**
 
@@ -111,17 +111,17 @@ npm start
 
 适用于 Linux x64，要求 glibc 2.35 或更高版本、Bash、tar、gzip、flock 和常用系统工具。已在 Ubuntu 22.04 和 24.04 上验证。请使用普通用户，在可写且允许执行程序的目录操作。安装包内置 Node.js、FFmpeg、Opus、SQLite 和前后端，首次部署无需联网下载依赖。
 
-下载 [TSMusicBot-v0.2.0-linux-x64.run](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.0/TSMusicBot-v0.2.0-linux-x64.run) 后，执行一条命令即可启动。
+下载 [TSMusicBot-v0.2.1-linux-x64.run](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-linux-x64.run) 后，执行一条命令即可启动。
 
 ```bash
-bash TSMusicBot-v0.2.0-linux-x64.run
+bash TSMusicBot-v0.2.1-linux-x64.run
 ```
 
 也可直接在服务器上下载并启动。
 
 ```bash
-curl -fL --retry 3 -O https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.0/TSMusicBot-v0.2.0-linux-x64.run
-bash TSMusicBot-v0.2.0-linux-x64.run
+curl -fL --retry 3 -O https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-linux-x64.run
+bash TSMusicBot-v0.2.1-linux-x64.run
 ```
 
 首次运行会校验安装包、解压到旁边的 `TSMusicBot/app/` 并检查原生模块。以后运行同一命令直接启动，按 `Ctrl+C` 停止。只需解压时加 `--install-only`，查看版本时加 `--version`。
@@ -139,7 +139,7 @@ ssh -N -L 3000:127.0.0.1:3000 user@server
 使用 systemd 用户会话时，可用以下命令代替前台启动。若已经在前台运行，请先按 `Ctrl+C` 停止。
 
 ```bash
-bash TSMusicBot-v0.2.0-linux-x64.run --install-service
+bash TSMusicBot-v0.2.1-linux-x64.run --install-service
 systemctl --user status tsmusicbot
 journalctl --user -u tsmusicbot -f
 ```

@@ -42,20 +42,20 @@
       </RouterLink>
       <div class="m-player-controls">
         <button class="m-player-btn" aria-label="上一首" @click="playerStore.prev()">
-          <Icon icon="mdi:skip-previous" />
+          <Icon :icon="mdiSkipPrevious" />
         </button>
         <button
           class="m-player-btn is-primary"
           :aria-label="playerStore.isPlaying ? '暂停' : '播放'"
           @click="playerStore.isPlaying ? playerStore.pause() : playerStore.resume()"
         >
-          <Icon :icon="playerStore.isPlaying ? 'mdi:pause' : 'mdi:play'" />
+          <Icon :icon="playerStore.isPlaying ? mdiPause : mdiPlay" />
         </button>
         <button class="m-player-btn" aria-label="下一首" @click="playerStore.next()">
-          <Icon icon="mdi:skip-next" />
+          <Icon :icon="mdiSkipNext" />
         </button>
         <button class="m-player-btn" aria-label="打开播放队列" @click="toggleMobileQueue">
-          <Icon icon="mdi:playlist-music" />
+          <Icon :icon="mdiPlaylistMusic" />
         </button>
       </div>
     </section>
@@ -63,19 +63,19 @@
     <!-- Persistent on every authenticated screen, including the lyric stage. -->
     <nav class="m-tabbar" aria-label="主要导航">
       <RouterLink to="/" class="m-tab" :class="{ active: route.path === '/' }">
-        <Icon icon="mdi:compass-outline" class="tab-icon" />
+        <Icon :icon="mdiCompassOutline" class="tab-icon" />
         <span class="tab-label">发现</span>
       </RouterLink>
       <RouterLink to="/search" class="m-tab" :class="{ active: route.path === '/search' }">
-        <Icon icon="mdi:magnify" class="tab-icon" />
+        <Icon :icon="mdiMagnify" class="tab-icon" />
         <span class="tab-label">搜索</span>
       </RouterLink>
       <RouterLink to="/library" class="m-tab" :class="{ active: route.path === '/library' || route.name === 'history' || route.name === 'playlist' || route.name === 'album' }">
-        <Icon icon="mdi:music-box-multiple-outline" class="tab-icon" />
+        <Icon :icon="mdiMusicBoxMultipleOutline" class="tab-icon" />
         <span class="tab-label">音乐库</span>
       </RouterLink>
       <RouterLink to="/settings" class="m-tab" :class="{ active: route.path.startsWith('/settings') }">
-        <Icon icon="mdi:cog-outline" class="tab-icon" />
+        <Icon :icon="mdiCogOutline" class="tab-icon" />
         <span class="tab-label">设置</span>
       </RouterLink>
     </nav>
@@ -85,7 +85,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import Icon from './components/Icon.vue';
+import {
+  mdiCogOutline,
+  mdiCompassOutline,
+  mdiMagnify,
+  mdiMusicBoxMultipleOutline,
+  mdiPause,
+  mdiPlay,
+  mdiPlaylistMusic,
+  mdiSkipNext,
+  mdiSkipPrevious,
+} from '@mdi/js';
 import { usePlayerStore } from './stores/player.js';
 import { useWebSocket } from './composables/useWebSocket.js';
 import { useSession } from './composables/useSession.js';
@@ -172,7 +183,6 @@ onUnmounted(() => {
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--bg-base);
-  background-image: var(--page-glow);
   color: var(--text-body);
 }
 
@@ -190,10 +200,10 @@ onUnmounted(() => {
   top: 8px;
   left: 8px;
   z-index: 1000;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
   font-weight: 600;
   transform: translateY(-150%);
 
@@ -205,8 +215,11 @@ onUnmounted(() => {
 .main-content {
   min-height: 100vh;
   margin-left: var(--nav-width);
-  padding: calc(var(--topbar-height) + 28px) var(--page-gutter) 120px;
-  transition: margin-left var(--transition-normal);
+  padding: 32px var(--page-gutter) 40px;
+}
+
+.app.has-song .main-content {
+  padding-bottom: calc(var(--player-height) + 32px);
 }
 
 .app.is-lyrics .main-content {
@@ -268,7 +281,7 @@ onUnmounted(() => {
   .m-player-info {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
     flex: 1;
     min-height: 44px;
@@ -353,7 +366,7 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     min-width: 44px;
     min-height: 44px;
     color: var(--text-body);
@@ -362,7 +375,7 @@ onUnmounted(() => {
   }
 
   .m-tab .tab-icon {
-    font-size: 23px;
+    font-size: 20px;
   }
 
   .m-tab.active {

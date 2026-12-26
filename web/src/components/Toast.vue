@@ -6,10 +6,10 @@
       :class="`toast--${current.type}`"
       :role="current.type === 'error' ? 'alert' : 'status'"
     >
-      <Icon :icon="current.type === 'error' ? 'mdi:alert-circle-outline' : 'mdi:information-outline'" class="toast-icon" />
+      <Icon :icon="current.type === 'error' ? mdiAlertCircleOutline : mdiInformationOutline" class="toast-icon" />
       <span class="toast-msg">{{ current.message }}</span>
       <button class="toast-close" @click="visible = false" aria-label="关闭">
-        <Icon icon="mdi:close" />
+        <Icon :icon="mdiClose" />
       </button>
     </div>
   </Transition>
@@ -17,7 +17,8 @@
 
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline } from '@mdi/js';
 import { usePlayerStore } from '../stores/player.js';
 
 const store = usePlayerStore();
@@ -54,9 +55,9 @@ onUnmounted(() => {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 48px;
-  padding: 10px 10px 10px 14px;
+  padding: 8px 8px 8px 16px;
   max-width: min(90vw, 480px);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -82,7 +83,7 @@ onUnmounted(() => {
 }
 
 .toast-icon {
-  font-size: 21px;
+  font-size: 20px;
   flex-shrink: 0;
 }
 
@@ -101,7 +102,7 @@ onUnmounted(() => {
   height: 36px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
-  font-size: 19px;
+  font-size: 18px;
   color: var(--text-body);
   &:hover { background: var(--hover-bg); color: var(--text-strong); }
 }

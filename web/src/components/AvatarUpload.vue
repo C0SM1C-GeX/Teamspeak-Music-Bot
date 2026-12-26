@@ -2,7 +2,7 @@
   <div class="avatar-upload">
     <div class="preview" :class="{ empty: !previewUrl }">
       <img v-if="previewUrl" :src="previewUrl" alt="机器人头像预览" />
-      <Icon v-else icon="mdi:account-circle-outline" />
+      <Icon v-else :icon="mdiAccountCircleOutline" />
     </div>
     <div class="actions">
       <input
@@ -26,7 +26,8 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { Icon } from '@iconify/vue';
+import Icon from './Icon.vue';
+import { mdiAccountCircleOutline } from '@mdi/js';
 
 const props = defineProps<{ modelValue: string | null }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>();
@@ -90,7 +91,7 @@ function clear() {
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 600;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
   &:hover { background: var(--bg-elevated); border-color: var(--accent-soft); }
 }
 

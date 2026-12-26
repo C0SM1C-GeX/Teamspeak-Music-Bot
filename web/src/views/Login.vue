@@ -2,16 +2,14 @@
   <main class="auth-page">
     <form class="auth-card" :aria-busy="loading" @submit.prevent="submit">
       <div class="auth-brand" aria-label="TSMusicBot">
-        <span class="brand-mark" aria-hidden="true">TS</span>
+        <SignalMark class="brand-mark" />
         <span class="brand-name">TSMusicBot</span>
       </div>
 
       <header class="auth-heading">
-        <p class="auth-kicker">{{ firstRun ? '首次使用' : '音乐控制台' }}</p>
         <h1>{{ title }}</h1>
-        <p v-if="firstRun" class="auth-hint">创建首位管理员，随后配置机器人和音乐服务。</p>
-        <p v-else-if="creating" class="auth-hint">注册后即可选择机器人、点歌和控制播放。</p>
-        <p v-else class="auth-hint">使用控制台账号登录。</p>
+        <p v-if="firstRun" class="auth-hint">首次使用时，请先创建管理员账号，再连接 TeamSpeak。</p>
+        <p v-else-if="creating" class="auth-hint">注册后即可为 TeamSpeak 频道点歌。</p>
       </header>
 
       <label class="field">
@@ -49,12 +47,12 @@
       </label>
 
       <p v-if="error" class="auth-error" role="alert">
-        <Icon icon="mdi:alert-circle-outline" aria-hidden="true" />
+        <Icon :icon="mdiAlertCircleOutline" aria-hidden="true" />
         <span>{{ error }}</span>
       </p>
 
       <button type="submit" class="auth-submit" :disabled="loading">
-        <Icon v-if="loading" icon="mdi:loading" class="spin" aria-hidden="true" />
+        <Icon v-if="loading" :icon="mdiLoading" class="spin" aria-hidden="true" />
         {{ loading ? '正在提交…' : firstRun ? '创建管理员账号' : creating ? '注册并登录' : '登录' }}
       </button>
       <p v-if="!firstRun" class="auth-switch">
@@ -69,7 +67,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Icon } from '@iconify/vue';
+import SignalMark from '../components/SignalMark.vue';
+import Icon from '../components/Icon.vue';
+import { mdiAlertCircleOutline, mdiLoading } from '@mdi/js';
 import { useSession } from '../composables/useSession.js';
 import PasswordHint from '../components/PasswordHint.vue';
 import { isValidPassword, PASSWORD_MIN, PASSWORD_MAX } from '../../../src/shared/consolePassword.js';
@@ -77,7 +77,7 @@ import { isValidPassword, PASSWORD_MIN, PASSWORD_MAX } from '../../../src/shared
 const route = useRoute();
 const firstRun = route.name === 'first-run';
 const creating = route.name !== 'login';
-const title = firstRun ? '创建管理员' : creating ? '注册普通用户' : '登录';
+const title = firstRun ? '创建管理员' : creating ? '注册普通用户' : '登录音乐控制台';
 const confirm = ref('');
 const username = ref('');
 const password = ref('');
@@ -126,15 +126,14 @@ async function submit() {
   min-height: 100dvh;
   padding: 32px 20px;
   background: var(--bg-base);
-  background-image: var(--page-glow);
 }
 
 .auth-card {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
   width: 100%;
-  max-width: 420px;
+  max-width: 448px;
   padding: 32px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -145,37 +144,12 @@ async function submit() {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 9px;
+  gap: 8px;
 }
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: #ffffff;
-  box-shadow: 0 6px 20px rgba(107, 78, 244, 0.28);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.brand-name {
-  color: var(--text-strong);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
+.brand-mark { color: var(--live); }
+.brand-name { color: var(--text-strong); font-size: 18px; font-weight: 600; }
 
-.auth-heading { margin: 2px 0 4px; }
-.auth-kicker {
-  margin-bottom: 7px;
-  color: var(--accent-soft);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-}
+.auth-heading { margin: 8px 0 4px; }
 .auth-heading h1 {
   color: var(--text-strong);
   font-size: 28px;
@@ -194,6 +168,7 @@ async function submit() {
   font-size: 13px;
   line-height: 1.6;
 }
+.field-hint { color: var(--text-muted); font-weight: 400; }
 .auth-switch { text-align: center; }
 .auth-switch a { color: var(--accent-soft); font-weight: 600; }
 .auth-switch a:hover { text-decoration: underline; }
@@ -201,16 +176,16 @@ async function submit() {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   color: var(--text-body);
   font-size: 13px;
   font-weight: 500;
 }
 .field input {
   width: 100%;
-  min-height: 46px;
-  padding: 0 13px;
-  border: 1px solid var(--text-muted);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-sm);
   background: var(--bg-base);
   color: var(--text-body);
@@ -219,14 +194,14 @@ async function submit() {
   transition: border-color var(--transition-fast);
 }
 .field input::placeholder { color: var(--text-muted); }
-.field input:hover { border-color: var(--text-body); }
-.field input:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.field input:hover { border-color: var(--text-muted); }
+.field input:focus-visible { border-color: var(--color-focus); outline: 1px solid var(--color-focus); outline-offset: 0; }
 
 .auth-error {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-left: 3px solid var(--danger-soft);
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   background: var(--danger-tint);
@@ -234,7 +209,7 @@ async function submit() {
   font-size: 13px;
   line-height: 1.6;
 }
-.auth-error :deep(svg) { flex-shrink: 0; margin-top: 2px; color: var(--danger-soft); font-size: 17px; }
+.auth-error :deep(svg) { flex-shrink: 0; margin-top: 2px; color: var(--danger-soft); font-size: 18px; }
 
 .auth-submit {
   display: inline-flex;
@@ -247,10 +222,10 @@ async function submit() {
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
   font-size: 14px;
   font-weight: 600;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 .auth-submit:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
 .auth-submit:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 4px; }
@@ -267,7 +242,7 @@ async function submit() {
 
 @media (max-width: 480px) {
   .auth-page { padding: 20px 16px; }
-  .auth-card { padding: 26px 22px; gap: 17px; }
-  .auth-heading h1 { font-size: 26px; }
+  .auth-card { padding: 24px 20px; gap: 16px; }
+  .auth-heading h1 { font-size: 24px; }
 }
 </style>

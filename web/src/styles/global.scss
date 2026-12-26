@@ -17,7 +17,9 @@ body {
   min-width: 320px;
   font-family: var(--font-primary);
   font-size: var(--fs-body);
-  line-height: 1.5;
+  line-height: 1.6;
+  line-break: strict;
+  font-variant-numeric: tabular-nums;
   background: var(--bg-base);
   color: var(--text-body);
   -webkit-font-smoothing: antialiased;
@@ -51,7 +53,8 @@ a {
 h1, h2, h3, h4 {
   color: var(--text-strong);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 img {
@@ -65,7 +68,7 @@ img {
 
 ::selection {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
 }
 
 ::-webkit-scrollbar {
@@ -103,7 +106,7 @@ img {
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   font-size: 14px;
@@ -115,7 +118,7 @@ img {
 .btn-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--ink-inverse);
 }
 
 .btn-primary:hover:not(:disabled) {
