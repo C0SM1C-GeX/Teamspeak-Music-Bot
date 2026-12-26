@@ -1,6 +1,6 @@
 <template>
   <div v-if="currentSong" class="player-wrapper">
-    <Queue :open="showQueue" @close="showQueue = false" />
+    <Queue id="desktop-queue" :open="showQueue" @close="showQueue = false" />
 
     <section class="player-bar" aria-label="播放控制">
       <div
@@ -81,6 +81,7 @@
           class="control-btn"
           :class="{ active: showQueue }"
           :aria-expanded="showQueue"
+          aria-controls="desktop-queue"
           aria-label="播放队列"
           title="播放队列"
           @click="showQueue = !showQueue"

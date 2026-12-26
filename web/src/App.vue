@@ -26,7 +26,7 @@
       @confirm="startBotSetup"
     />
     <Toast />
-    <Queue class="mobile-queue" :open="mobileQueueOpen" @close="mobileQueueOpen = false" />
+    <Queue id="mobile-queue" class="mobile-queue" :open="mobileQueueOpen" @close="mobileQueueOpen = false" />
 
     <!-- Compact transport above the persistent mobile tab bar. -->
     <section v-if="currentSong" class="m-player" aria-label="正在播放">
@@ -54,7 +54,13 @@
         <button class="m-player-btn" aria-label="下一首" @click="playerStore.next()">
           <Icon :icon="mdiSkipNext" />
         </button>
-        <button class="m-player-btn" aria-label="打开播放队列" @click="toggleMobileQueue">
+        <button
+          class="m-player-btn"
+          aria-label="播放队列"
+          aria-controls="mobile-queue"
+          :aria-expanded="mobileQueueOpen"
+          @click="toggleMobileQueue"
+        >
           <Icon :icon="mdiPlaylistMusic" />
         </button>
       </div>

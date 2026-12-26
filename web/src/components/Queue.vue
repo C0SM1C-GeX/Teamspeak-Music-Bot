@@ -1,5 +1,5 @@
 <template>
-  <aside class="queue-panel" :class="{ open }" aria-label="播放队列" :aria-hidden="!open" :inert="!open">
+  <aside ref="panel" class="queue-panel" :class="{ open }" aria-label="播放队列" :aria-hidden="!open" :inert="!open">
     <div class="queue-header">
       <div class="queue-heading">
         <h3 class="queue-title">播放队列</h3>
@@ -98,13 +98,14 @@ const props = defineProps<{
   open: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   close: [];
 }>();
 
 const store = usePlayerStore();
 const botQueue = computed(() => store.queue);
 
+const panel = ref<HTMLElement | null>(null);
 const showAll = ref(false);
 const requestTime = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -118,6 +119,20 @@ const visible = computed(() => showAll.value ? rows.value : pending.value);
 
 watch([() => props.open, () => store.activeBotId], ([open]) => {
   if (open) store.fetchQueue();
+}, { immediate: true });
+
+function onClickOutside(event: MouseEvent) {
+  const queue = panel.value;
+  if (!queue || event.composedPath().includes(queue)) return;
+  // The toggle handles its own click, including clicks on its icon.
+  if (event.target instanceof Element && event.target.closest('[aria-controls]')?.getAttribute('aria-controls') === queue.id) return;
+  emit('close');
+}
+
+watch(() => props.open, (open, _, onCleanup) => {
+  if (!open) return;
+  document.addEventListener('click', onClickOutside, true);
+  onCleanup(() => document.removeEventListener('click', onClickOutside, true));
 }, { immediate: true });
 
 async function playAtIndex(index: number, entryId: string) {
