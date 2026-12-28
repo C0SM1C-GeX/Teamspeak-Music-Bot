@@ -3,33 +3,7 @@
     <Queue id="desktop-queue" :open="showQueue" @close="showQueue = false" />
 
     <section class="player-bar" aria-label="播放控制">
-      <div
-        ref="progressBarRef"
-        class="progress-bar-container"
-        role="slider"
-        tabindex="0"
-        aria-label="播放进度"
-        :aria-valuemin="0"
-        :aria-valuemax="Math.max(1, Math.round(currentSong.duration || 0))"
-        :aria-valuenow="Math.round(currentElapsed)"
-        :aria-valuetext="`${formatTime(currentElapsed)} / ${formatTime(currentSong.duration || 0)}`"
-        @click="onProgressClick"
-        @keydown="onProgressKey"
-        @mousemove="onProgressHover"
-        @mouseleave="progressTooltipVisible = false"
-      >
-        <div class="progress-bar-bg">
-          <div class="progress-bar-fill" :style="{ width: progressPercent + '%' }" />
-          <div class="progress-bar-thumb" :style="{ left: progressPercent + '%' }" />
-        </div>
-        <div
-          v-if="progressTooltipVisible"
-          class="progress-tooltip"
-          :style="{ left: progressTooltipX + 'px' }"
-        >
-          {{ progressTooltipTime }}
-        </div>
-      </div>
+      <PlaybackProgress />
 
       <button type="button" class="player-left" aria-label="打开歌词与播放详情" @click="toggleLyrics">
         <CoverArt :url="currentSong.coverUrl" :size="44" :radius="6" />
@@ -104,7 +78,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref } from 'vue';
+import PlaybackProgress from './PlaybackProgress.vue';
 import Icon from './Icon.vue';
 import {
   mdiArrowRight,
@@ -145,13 +120,7 @@ function toggleLyrics() {
   }
 }
 
-const currentElapsed = ref(0);
-const progressPercent = ref(0);
-const progressTooltipVisible = ref(false);
-const progressTooltipX = ref(0);
-const progressTooltipTime = ref('0:00');
-const progressBarRef = ref<HTMLElement | null>(null);
-let rafId: number | null = null;
+const currentElapsed = computed(() => store.elapsed);
 
 function formatTime(seconds: number): string {
   if (!seconds || seconds < 0) return '0:00';
@@ -159,56 +128,6 @@ function formatTime(seconds: number): string {
   const s = Math.floor(seconds % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
-
-function updateProgress() {
-  currentElapsed.value = store.elapsed;
-  const duration = currentSong.value?.duration ?? 0;
-  progressPercent.value = duration > 0
-    ? Math.min((currentElapsed.value / duration) * 100, 100)
-    : 0;
-  rafId = requestAnimationFrame(updateProgress);
-}
-
-async function onProgressClick(e: MouseEvent) {
-  const bar = progressBarRef.value;
-  if (!bar) return;
-  const rect = bar.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  const duration = currentSong.value?.duration ?? 0;
-  await store.seek(ratio * duration);
-}
-
-async function onProgressKey(e: KeyboardEvent) {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-  e.preventDefault();
-  const duration = currentSong.value?.duration ?? 0;
-  if (duration <= 0) return;
-  let target = currentElapsed.value;
-  if (e.key === 'ArrowLeft') target -= 5;
-  if (e.key === 'ArrowRight') target += 5;
-  if (e.key === 'Home') target = 0;
-  if (e.key === 'End') target = duration;
-  await store.seek(Math.max(0, Math.min(duration, target)));
-}
-
-function onProgressHover(e: MouseEvent) {
-  const bar = progressBarRef.value;
-  if (!bar) return;
-  const rect = bar.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  const duration = currentSong.value?.duration ?? 0;
-  progressTooltipVisible.value = true;
-  progressTooltipX.value = Math.max(32, Math.min(rect.width - 32, e.clientX - rect.left));
-  progressTooltipTime.value = formatTime(ratio * duration);
-}
-
-onMounted(() => {
-  rafId = requestAnimationFrame(updateProgress);
-});
-
-onUnmounted(() => {
-  if (rafId !== null) cancelAnimationFrame(rafId);
-});
 
 function togglePlay() {
   if (store.isPlaying) {
@@ -267,65 +186,6 @@ function cycleMode() {
   padding: 0 24px;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
-}
-
-.progress-bar-container {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  height: 16px;
-  cursor: pointer;
-  outline-offset: -2px;
-}
-
-.progress-bar-bg {
-  position: relative;
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border-subtle);
-}
-
-.progress-bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--live);
-}
-
-.progress-bar-thumb {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -4px;
-  border-radius: 50%;
-  background: var(--live);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity var(--transition-fast);
-}
-
-.progress-bar-container:hover .progress-bar-thumb,
-.progress-bar-container:focus-visible .progress-bar-thumb {
-  opacity: 1;
-}
-
-.progress-tooltip {
-  position: absolute;
-  bottom: 16px;
-  padding: 4px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
-  background: var(--bg-base);
-  color: var(--text-strong);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  transform: translateX(-50%);
-  pointer-events: none;
 }
 
 .player-left {

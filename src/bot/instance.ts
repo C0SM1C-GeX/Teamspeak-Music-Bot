@@ -37,6 +37,7 @@ export interface BotStatus {
   playing: boolean;
   paused: boolean;
   currentSong: QueuedSong | null;
+  currentEntryId?: string;
   queueSize: number;
   currentIndex: number;
   volume: number;
@@ -869,6 +870,7 @@ export class BotInstance extends EventEmitter {
       playing: this.player.getState() === "playing",
       paused: this.player.getState() === "paused",
       currentSong: this.queue.current(),
+      currentEntryId: this.queue.entryIdAt(this.queue.getCurrentIndex()),
       queueSize: this.queue.size(),
       currentIndex: this.queue.getCurrentIndex(),
       volume: this.player.getVolume(),

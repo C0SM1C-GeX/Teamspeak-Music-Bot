@@ -594,10 +594,17 @@ export class AudioPlayer extends EventEmitter {
   }
 
   getElapsed(): number { return this.seekOffset + (this.framesPlayed * FRAME_DURATION_MS) / 1000; }
-  seek(seconds: number): void { 
-    if (this.currentUrl && Number.isFinite(seconds) && seconds >= 0) {
-      this.play(this.currentUrl, seconds, this.currentSongDuration);
+  seek(seconds: number): boolean {
+    if (!this.currentUrl || this.state === "idle" || !Number.isFinite(seconds) || seconds < 0) return false;
+    const paused = this.state === "paused";
+    this.play(this.currentUrl, seconds, this.currentSongDuration);
+    if (this.getState() !== "playing") return false;
+    if (paused) {
+      // play() reset the transport. Stay silent without consuming the pause fade frames.
+      this.state = "paused";
+      this.transportGain = 0;
     }
+    return true;
   }
   pause(): void {
     if (this.state !== "playing") return;

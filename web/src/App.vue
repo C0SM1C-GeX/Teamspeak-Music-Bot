@@ -30,9 +30,7 @@
 
     <!-- Compact transport above the persistent mobile tab bar. -->
     <section v-if="currentSong" class="m-player" aria-label="正在播放">
-      <div class="m-player-progress" aria-hidden="true">
-        <div class="m-player-progress-fill" :style="{ width: mobileProgressPct + '%' }" />
-      </div>
+      <PlaybackProgress />
       <RouterLink to="/lyrics" class="m-player-info" aria-label="打开歌词与播放详情">
         <CoverArt :url="currentSong.coverUrl" :size="40" :radius="6" />
         <span class="m-player-text">
@@ -109,6 +107,7 @@ import { useSession } from './composables/useSession.js';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import Navbar from './components/Navbar.vue';
 import Player from './components/Player.vue';
+import PlaybackProgress from './components/PlaybackProgress.vue';
 import CoverArt from './components/CoverArt.vue';
 import Toast from './components/Toast.vue';
 import Queue from './components/Queue.vue';
@@ -123,17 +122,14 @@ const showBotGuide = ref(false);
 const isPublic = computed(() => route.meta.public === true);
 const currentSong = computed(() => playerStore.currentSong);
 const mobileQueueOpen = ref(false);
-const mobileProgressPct = ref(0);
 let syncTimer: ReturnType<typeof setInterval> | null = null;
-let mobileRaf: number | null = null;
 
-function updateMobileProgress() {
-  const duration = currentSong.value?.duration ?? 0;
-  mobileProgressPct.value = duration > 0
-    ? Math.min((playerStore.elapsed / duration) * 100, 100)
-    : 0;
-  mobileRaf = requestAnimationFrame(updateMobileProgress);
-}
+// Both players and the lyrics view share one clock between server snapshots.
+watch(() => playerStore.isPlaying, (playing, _, onCleanup) => {
+  if (!playing) return;
+  const tick = setInterval(() => { playerStore.clockMs = Date.now(); }, 100);
+  onCleanup(() => clearInterval(tick));
+}, { immediate: true });
 
 function toggleMobileQueue() {
   mobileQueueOpen.value = !mobileQueueOpen.value;
@@ -174,12 +170,10 @@ function startBotSetup() {
 
 onMounted(() => {
   syncTimer = setInterval(() => playerStore.syncElapsed(), 3000);
-  mobileRaf = requestAnimationFrame(updateMobileProgress);
 });
 
 onUnmounted(() => {
   if (syncTimer) clearInterval(syncTimer);
-  if (mobileRaf !== null) cancelAnimationFrame(mobileRaf);
 });
 </script>
 
@@ -264,24 +258,10 @@ onUnmounted(() => {
     right: 0;
     bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px));
     height: var(--mini-player-height);
-    padding: 0 12px;
+    padding: 20px 12px 0;
     border-top: 1px solid var(--border-subtle);
     background: var(--bg-surface);
     z-index: 94;
-  }
-
-  .m-player-progress {
-    position: absolute;
-    top: -1px;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: var(--border-subtle);
-  }
-
-  .m-player-progress-fill {
-    height: 100%;
-    background: var(--live);
   }
 
   .m-player-info {

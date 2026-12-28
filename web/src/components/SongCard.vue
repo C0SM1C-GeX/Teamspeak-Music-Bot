@@ -1,9 +1,19 @@
 <template>
   <div ref="rootEl" class="song-card" :class="{ active, 'more-open': moreOpen }" @dblclick="$emit('play')">
-    <div class="song-index" aria-hidden="true">
-      <Icon v-if="active" :icon="mdiVolumeHigh" />
-      <template v-else>{{ index }}</template>
-    </div>
+    <button
+      type="button"
+      class="song-index"
+      :aria-label="`播放 ${song.name}`"
+      title="播放"
+      @click.stop="$emit('play')"
+      @dblclick.stop
+    >
+      <span class="index-label" aria-hidden="true">
+        <Icon v-if="active" :icon="mdiVolumeHigh" />
+        <template v-else>{{ index }}</template>
+      </span>
+      <Icon class="index-play" :icon="mdiPlay" />
+    </button>
     <CoverArt :url="song.coverUrl" :size="44" :radius="8" class="song-cover" />
     <div class="song-info">
       <div class="song-name-row">
@@ -18,9 +28,6 @@
     <div class="song-album" :title="song.album">{{ song.album }}</div>
     <div class="song-duration">{{ formatDuration(song.duration) }}</div>
     <div class="song-actions">
-      <button type="button" class="action-btn" :aria-label="`播放 ${song.name}`" title="播放" @click.stop="$emit('play')">
-        <Icon :icon="mdiPlay" />
-      </button>
       <button type="button" class="action-btn action-more-desktop" :aria-label="`下一首播放 ${song.name}`" title="下一首播放" @click.stop="$emit('playNext')">
         <Icon :icon="mdiPlaylistPlay" />
       </button>
@@ -108,7 +115,7 @@ function formatDuration(seconds: number): string {
 .song-card {
   position: relative;
   display: grid;
-  grid-template-columns: 26px 44px minmax(120px, 1.5fr) minmax(100px, 1fr) 48px 124px;
+  grid-template-columns: 26px 44px minmax(120px, 1.5fr) minmax(100px, 1fr) 48px auto;
   align-items: center;
   gap: 12px;
   min-height: 64px;
@@ -138,11 +145,25 @@ function formatDuration(seconds: number): string {
   display: flex;
   align-items: center;
   justify-content: center;
+  justify-self: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
   color: var(--text-body);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.song-index :deep(svg) { color: var(--live); font-size: 18px; }
+.index-label { display: none; }
+.index-label :deep(svg) { color: var(--live); font-size: 18px; }
+.index-play { color: var(--live); font-size: 22px; }
+.song-index:hover { background: var(--hover-bg); }
+
+@media (hover: hover) {
+  .song-card:not(:hover) .song-index:not(:focus-visible) {
+    .index-label { display: flex; }
+    .index-play { display: none; }
+  }
+}
 .song-cover { display: block; }
 
 .song-info { min-width: 0; }
@@ -190,18 +211,18 @@ function formatDuration(seconds: number): string {
 .more-trigger, .more-menu { display: none; }
 
 @media (max-width: 900px) {
-  .song-card { grid-template-columns: 26px 44px minmax(120px, 1.5fr) 48px 124px; }
+  .song-card { grid-template-columns: 26px 44px minmax(120px, 1.5fr) 48px auto; }
   .song-card .song-album { display: none; }
 }
 
 @media (max-width: 640px) {
   .song-card {
-    grid-template-columns: 40px minmax(0, 1fr) 44px 44px;
+    grid-template-columns: 44px 40px minmax(0, 1fr) 44px;
     gap: 8px;
     min-height: 64px;
     padding: 8px;
   }
-  .song-index, .song-album, .song-duration { display: none; }
+  .song-album, .song-duration { display: none; }
   .song-cover { width: 40px !important; height: 40px !important; }
   .song-duration-inline {
     display: inline;
@@ -215,7 +236,6 @@ function formatDuration(seconds: number): string {
   .song-artist { min-width: 0; }
   .platform-badge, .action-more-desktop { display: none; }
   .song-actions { display: contents; }
-  .song-actions .action-btn:first-child { grid-column: 3; grid-row: 1; }
   .more-trigger {
     display: inline-flex;
     grid-column: 4;

@@ -64,6 +64,24 @@ describe("shared request queue", () => {
     resolve.mockClear();
   });
 
+  it("broadcasts member seeks and rejects stale queue entries and invalid times", async () => {
+    await request(app).post(path + "/seek").send({ position: 5 }).expect(409);
+    await request(app).post(path + "/play-playlist").send({ playlistId: "1" }).expect(200);
+    const entryId = bot.getQueue()[0].entryId;
+    expect(bot.getStatus()).toMatchObject({ currentEntryId: entryId });
+    const changed = vi.fn();
+    bot.on("stateChange", changed);
+    const seek = vi.spyOn(bot.getPlayer(), "seek").mockReturnValue(true);
+    await request(app).post(path + "/seek").send({ position: 121, entryId }).expect(400);
+    await request(app).post(path + "/seek").send({ position: 5, entryId: "old" }).expect(409);
+    expect(seek).not.toHaveBeenCalled();
+    const result = await request(app).post(path + "/seek").set("test-user", "B")
+      .send({ position: 42.5, entryId }).expect(200);
+    expect(result.body.seekOffset).toBe(42.5);
+    expect(seek).toHaveBeenCalledWith(42.5);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it("queues chat and Web requests after earlier playlist tracks using server metadata", async () => {
     const changed = vi.fn();
     bot.on("stateChange", changed);

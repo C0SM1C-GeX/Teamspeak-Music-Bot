@@ -29,6 +29,7 @@ export interface BotStatus {
   playing: boolean;
   paused: boolean;
   currentSong: Song | null;
+  currentEntryId?: string;
   queueSize: number;
   currentIndex: number;
   volume: number;
@@ -65,6 +66,7 @@ export const usePlayerStore = defineStore('player', {
     queues: {} as Record<string, QueueItem[]>,
     /** Per-bot timing state keyed by botId */
     timings: {} as Record<string, TimingState>,
+    clockMs: Date.now(),
     // Home page cache, split by source
     recommendPlaylists: { netease: [] as PlaylistItem[], qq: [] as PlaylistItem[] },
     dailySongs:         { netease: [] as Song[],         qq: [] as Song[] },
@@ -105,7 +107,8 @@ export const usePlayerStore = defineStore('player', {
       const maxDuration = this.activeBot.currentSong.duration || Infinity;
       if (!timing.wasPlaying || timing.serverSyncTime === 0) return Math.min(timing.serverElapsed, maxDuration);
       if (this.isPaused) return Math.min(timing.serverElapsed, maxDuration);
-      return Math.min(timing.serverElapsed + (Date.now() - timing.serverSyncTime) / 1000, maxDuration);
+      const passedMs = Math.max(0, this.clockMs - timing.serverSyncTime);
+      return Math.min(timing.serverElapsed + passedMs / 1000, maxDuration);
     },
     /** Sources that are currently logged in. Order: netease before qq. */
     availableSources(): Source[] {
@@ -221,10 +224,14 @@ export const usePlayerStore = defineStore('player', {
 
     /** Poll server for real elapsed time for active bot */
     async syncElapsed() {
-      if (!this.activeBotId || !this.isPlaying) return;
+      const botId = this.activeBotId;
+      if (!botId || !this.isPlaying) return;
+      const timing = this.timings[botId];
       try {
-        const res = await axios.get(`/api/player/${this.activeBotId}/elapsed`);
-        this._setTiming(this.activeBotId, {
+        const res = await axios.get(`/api/player/${botId}/elapsed`);
+        // A newer seek or live status takes precedence over a delayed poll.
+        if (this.timings[botId] !== timing || botId !== this.activeBotId) return;
+        this._setTiming(botId, {
           serverElapsed: res.data.elapsed,
           serverSyncTime: Date.now(),
           wasPlaying: true,
@@ -391,10 +398,16 @@ export const usePlayerStore = defineStore('player', {
     },
 
     async seek(position: number) {
-      if (!this.activeBotId) return;
-      await axios.post(`/api/player/${this.activeBotId}/seek`, { position });
-      this._setTiming(this.activeBotId, { serverElapsed: position });
-      this._syncAfterAction();
+      const bot = this.activeBot;
+      if (!bot?.currentSong) return;
+      await axios.post(`/api/player/${bot.id}/seek`, { position, entryId: bot.currentEntryId });
+      // A WebSocket status may already have replaced this snapshot.
+      if (this.activeBot !== bot) return;
+      this._setTiming(bot.id, {
+        serverElapsed: position,
+        serverSyncTime: Date.now(),
+        wasPlaying: bot.playing && !bot.paused,
+      });
     },
 
     async setVolume(volume: number) {

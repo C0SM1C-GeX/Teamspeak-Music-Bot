@@ -139,7 +139,7 @@ export function createPlayerRouter(
   router.post("/:botId/seek", async (req, res) => {
     try {
       const bot = (req as any).bot;
-      const { position } = req.body; // seconds
+      const { position, entryId } = req.body; // seconds
       // typeof NaN === "number" and NaN < 0 is false, so a plain range
       // check lets NaN/Infinity through and later corrupts seekOffset.
       if (typeof position !== "number" || !Number.isFinite(position) || position < 0) {
@@ -148,7 +148,20 @@ export function createPlayerRouter(
           .json({ error: "position must be a finite non-negative number" });
         return;
       }
-      bot.getPlayer().seek(position);
+      const status = bot.getStatus();
+      if (!status.currentSong || (entryId !== undefined && entryId !== status.currentEntryId)) {
+        res.status(409).json({ error: "当前曲目已变化，请重新调整进度" });
+        return;
+      }
+      if (status.currentSong.duration > 0 && position > status.currentSong.duration) {
+        res.status(400).json({ error: "跳转位置超出歌曲时长" });
+        return;
+      }
+      if (!bot.getPlayer().seek(position)) {
+        res.status(409).json({ error: "当前曲目暂时无法跳转" });
+        return;
+      }
+      bot.emit("stateChange");
       res.json({ message: `Seeked to ${Math.floor(position)}s`, seekOffset: position });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });

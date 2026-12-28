@@ -65,6 +65,32 @@ describe("AudioPlayer pause transport envelope", () => {
     vi.useRealTimers();
   });
 
+  it("holds the new position silently when seeking while paused", () => {
+    const player = createPrimedPlayer();
+    Object.assign(player, { currentUrl: "test:audio" });
+    vi.spyOn(player, "play").mockImplementation((url, offset, duration) => {
+      player.stop();
+      Object.assign(player, {
+        currentUrl: url, seekOffset: offset, currentSongDuration: duration,
+        pcmBuffer: makeTone(80), state: "playing",
+      });
+      (player as unknown as PlayerInternals).startFrameLoop();
+    });
+    const frame = vi.fn();
+    player.on("frame", frame);
+    player.pause();
+    player.seek(12.5);
+    vi.advanceTimersByTime(400);
+    expect(player.getState()).toBe("paused");
+    expect(frame).not.toHaveBeenCalled();
+    expect(player.getElapsed()).toBe(12.5);
+    player.resume();
+    vi.advanceTimersByTime(300);
+    expect(player.getElapsed()).toBeGreaterThan(12.5);
+    player.stop();
+    expect(player.seek(1)).toBe(false);
+  });
+
   it("fades out, ends with silence frames, then stops sending packets", () => {
     const player = createPrimedPlayer();
     const frames: Buffer[] = [];
