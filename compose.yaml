@@ -1,0 +1,17 @@
+services:
+  tsmusicbot:
+    image: tsmusicbot:0.2.3
+    platform: linux/amd64
+    build:
+      context: .
+      args:
+        PACKAGE_SOURCE: ${PACKAGE_SOURCE:-source}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TSMUSICBOT_PORT:-3000}:3000"
+    volumes:
+      - bot-data:/var/lib/tsmusicbot
+
+volumes:
+  bot-data:

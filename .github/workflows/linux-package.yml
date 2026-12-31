@@ -7,6 +7,10 @@ on:
     paths:
       - '.github/workflows/linux-package.yml'
       - 'scripts/*linux*.sh'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'compose.yaml'
+      - 'scripts/test-docker.sh'
 
 permissions:
   contents: read
@@ -40,7 +44,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,6 +54,26 @@ jobs:
           name: TSMusicBot-linux-x64
           path: bin
       - run: bash scripts/test-linux-package.sh
+      - name: Test Docker Compose from source
+        if: matrix.os == 'ubuntu-22.04'
+        run: bash scripts/test-docker.sh
+      - name: Test Docker Compose with the packaged Linux build
+        if: matrix.os == 'ubuntu-24.04'
+        run: PACKAGE_SOURCE=prebuilt bash scripts/test-docker.sh
+      - name: Export the tested Docker image
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          docker image save "tsmusicbot:$version" | gzip > "bin/TSMusicBot-v$version-docker-amd64.tar.gz"
+          sha256sum bin/*-docker-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: TSMusicBot-docker-amd64
+          path: bin/*-docker-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Verify optional systemd user service
         run: |
           sudo systemctl start "user@$(id -u).service"

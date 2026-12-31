@@ -52,7 +52,10 @@ export function createApiServerManager(
         } else {
           const ncmModule = await import("NeteaseCloudMusicApi") as any;
           const serverObj = ncmModule.server ?? ncmModule.default?.server;
-          const host = process.env.TSMUSICBOT_LOCAL_ONLY === "1" ? "127.0.0.1" : undefined;
+          // Docker publishes the web console, but both music APIs stay on loopback.
+          const localOnly = process.env.TSMUSICBOT_LOCAL_ONLY === "1" ||
+            process.env.TSMUSICBOT_API_LOCAL_ONLY === "1";
+          const host = localOnly ? "127.0.0.1" : undefined;
           const app = await serverObj.serveNcmApi({ port: options.neteasePort, host });
           neteaseServer = app;
           logger.info(

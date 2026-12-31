@@ -30,11 +30,11 @@ TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份�
 
 **直接运行单文件版**
 
-下载 [TSMusicBot-v0.2.1-windows-x64.exe](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-windows-x64.exe)，放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
+下载 [TSMusicBot-v0.2.3-windows-x64.exe](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/TSMusicBot-v0.2.3-windows-x64.exe)，放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
 
 - `TSMusicBot\config.json` 和 `TSMusicBot\data\` 保存配置、账号及登录凭据。单文件版默认独立运行，不会导入源码目录的配置。分发给其他人时只发送 EXE。
 - 升级前停止程序并备份配置和数据，再用新 EXE 替换原文件。程序会更新 `TSMusicBot\app\`，请勿将个人文件放在该目录中。
-- 只解压可运行 `TSMusicBot-v0.2.1-windows-x64.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot-v0.2.1-windows-x64.exe --no-browser`。
+- 只解压可运行 `TSMusicBot-v0.2.3-windows-x64.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot-v0.2.3-windows-x64.exe --no-browser`。
 
 **从源码安装**
 
@@ -111,17 +111,17 @@ npm start
 
 适用于 Linux x64，要求 glibc 2.35 或更高版本、Bash、tar、gzip、flock 和常用系统工具。已在 Ubuntu 22.04 和 24.04 上验证。请使用普通用户，在可写且允许执行程序的目录操作。安装包内置 Node.js、FFmpeg、Opus、SQLite 和前后端，首次部署无需联网下载依赖。
 
-下载 [TSMusicBot-v0.2.1-linux-x64.run](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-linux-x64.run) 后，执行一条命令即可启动。
+下载 [TSMusicBot-v0.2.3-linux-x64.run](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/TSMusicBot-v0.2.3-linux-x64.run) 后，执行一条命令即可启动。
 
 ```bash
-bash TSMusicBot-v0.2.1-linux-x64.run
+bash TSMusicBot-v0.2.3-linux-x64.run
 ```
 
 也可直接在服务器上下载并启动。
 
 ```bash
-curl -fL --retry 3 -O https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.1/TSMusicBot-v0.2.1-linux-x64.run
-bash TSMusicBot-v0.2.1-linux-x64.run
+curl -fL --retry 3 -O https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/TSMusicBot-v0.2.3-linux-x64.run
+bash TSMusicBot-v0.2.3-linux-x64.run
 ```
 
 首次运行会校验安装包、解压到旁边的 `TSMusicBot/app/` 并检查原生模块。以后运行同一命令直接启动，按 `Ctrl+C` 停止。只需解压时加 `--install-only`，查看版本时加 `--version`。
@@ -139,7 +139,7 @@ ssh -N -L 3000:127.0.0.1:3000 user@server
 使用 systemd 用户会话时，可用以下命令代替前台启动。若已经在前台运行，请先按 `Ctrl+C` 停止。
 
 ```bash
-bash TSMusicBot-v0.2.1-linux-x64.run --install-service
+bash TSMusicBot-v0.2.3-linux-x64.run --install-service
 systemctl --user status tsmusicbot
 journalctl --user -u tsmusicbot -f
 ```
@@ -163,6 +163,33 @@ npm run package:linux
 npm run test:linux
 ```
 
+## Docker 部署（v0.2.3 试用版）
+
+适用于 Docker 的 Linux x64 容器，需使用 Docker Compose v2。在 Windows 上请切换到 Linux 容器模式。只需选择以下一种方式启动。
+
+### 加载本地镜像
+
+将 [TSMusicBot-v0.2.3-docker-amd64.tar.gz](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/TSMusicBot-v0.2.3-docker-amd64.tar.gz) 和 [compose.yaml](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/compose.yaml) 放到同一个独立目录，在该目录执行以下命令。加载和启动无需下载依赖，连接 TeamSpeak 和播放音乐仍需网络。
+
+```bash
+docker load -i TSMusicBot-v0.2.3-docker-amd64.tar.gz
+docker compose up -d --no-build --pull never
+```
+
+### 从项目目录构建
+
+在有 [Dockerfile](Dockerfile) 的项目根目录运行 `docker compose up -d --build`。默认从源码生成 Linux 安装包，需要访问 Docker Hub、npm、Node.js 和 GitHub。启动前会检查 FFmpeg、Opus 和 SQLite。
+
+如果已有本版本的 Linux 安装包，把它放到 `bin/TSMusicBot-linux-x64.run`，在项目根目录的 `.env` 中添加一行 `PACKAGE_SOURCE=prebuilt`，再执行同一命令。此方式只需准备好 Ubuntu 24.04 基础镜像。
+
+### 访问、数据与更新
+
+- 执行 `docker compose ps`，状态为 `healthy` 后打开 [本机控制台](http://127.0.0.1:3000) 创建管理员。查看启动日志用 `docker compose logs -f tsmusicbot`。
+- 仅 Web 和 WebSocket 映射到宿主机的 `127.0.0.1:3000`。要换用 8080，在 `.env` 添加 `TSMUSICBOT_PORT=8080` 后重新启动容器。保留容器内的 `webPort: 3000`。两个音乐接口只监听容器内的回环地址。
+- 远程访问可使用上文的 SSH 隧道。创建 Bot 时填写容器能访问的 TeamSpeak 地址。若服务器运行在 Docker Desktop 宿主机上，可填写 `host.docker.internal`。容器里的 `127.0.0.1` 指向容器自身。
+- 配置、SQLite 数据库、登录凭据和日志均保存在命名卷 `bot-data`，挂载于 `/var/lib/tsmusicbot`。停止服务用 `docker compose down`，加 `-v` 会删除数据卷。升级前先停服并备份卷，保留原部署目录和 Compose 项目名，再按所选方式更新镜像与 Compose 文件并启动。
+
+开发者可在装有 Docker Compose v2 和 curl 的 Linux x64 机器上运行 `bash scripts/test-docker.sh`，验证首次启动、管理员创建与容器重建后的数据保留。测试使用独立的临时卷。
 
 ## Web 控制台
 
