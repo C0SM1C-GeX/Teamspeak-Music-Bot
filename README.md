@@ -33,6 +33,7 @@ TeamSpeak 音乐机器人与 Web 控制台。机器人以真实客户端身份�
 下载 [TSMusicBot-v0.2.3-windows-x64.exe](https://github.com/C0SM1C-GeX/Teamspeak-Music-Bot/releases/download/v0.2.3/TSMusicBot-v0.2.3-windows-x64.exe)，放到可写的独立文件夹，双击运行。首次运行会在旁边创建 `TSMusicBot\`，解压后启动服务并打开控制台。以后仍双击同一个文件。播放音乐和连接 TeamSpeak 需要网络。
 
 - `TSMusicBot\config.json` 和 `TSMusicBot\data\` 保存配置、账号及登录凭据。单文件版默认独立运行，不会导入源码目录的配置。分发给其他人时只发送 EXE。
+- Windows 单文件版使用 `TSMusicBot\tmp\` 存放音乐接口和播放器的临时文件。
 - 升级前停止程序并备份配置和数据，再用新 EXE 替换原文件。程序会更新 `TSMusicBot\app\`，请勿将个人文件放在该目录中。
 - 只解压可运行 `TSMusicBot-v0.2.3-windows-x64.exe --install-only`。启动但不打开浏览器可运行 `TSMusicBot-v0.2.3-windows-x64.exe --no-browser`。
 

@@ -16,6 +16,8 @@ docker compose ps
 
 ## 单文件版
 
+Windows 单文件版将音乐服务和播放所需的临时文件放在实例自己的 `TSMusicBot/tmp/` 下，避免系统临时目录不可写时网易云接口启动失败。
+
 - **Windows x64** 下载 `TSMusicBot-v0.2.3-windows-x64.exe`，双击运行。
 - **Linux x64** 下载 `TSMusicBot-v0.2.3-linux-x64.run`，以普通用户执行 `bash TSMusicBot-v0.2.3-linux-x64.run`。
 

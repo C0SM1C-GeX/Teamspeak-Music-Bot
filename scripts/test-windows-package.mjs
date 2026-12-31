@@ -46,7 +46,8 @@ try {
   const webPort = await freePort();
   const ports = { webPort, neteaseApiPort: await freePort(), qqMusicApiPort: await freePort() };
   writeFileSync(config, JSON.stringify(ports));
-  const bot = spawn(exe, ["--no-browser"], options);
+  // An unusable system temp directory must not block the embedded music APIs.
+  const bot = spawn(exe, ["--no-browser"], { ...options, env: { ...env, TEMP: config, TMP: config } });
   const closed = once(bot, "close");
   let logs = "";
   bot.stdout.on("data", chunk => { logs += chunk; });
@@ -58,6 +59,7 @@ try {
     }
     assert.match(logs, /TSMusicBot started/, logs);
     assert.match(logs, /NetEase Cloud Music API started/);
+    assert.ok(existsSync(join(home, "tmp", "anonymous_token")));
     assert.match(logs, /QQ Music API started/);
     const health = await (await fetch(base + "/api/health")).json();
     assert.equal(health.status, "ok");

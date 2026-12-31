@@ -109,6 +109,10 @@ internal static class WindowsLauncher
             start.UseShellExecute = false;
             start.WorkingDirectory = app;
             start.EnvironmentVariables["TSMUSICBOT_HOME"] = home;
+            // Keep the music API token and playback scratch files inside this writable instance.
+            string temp = Directory.CreateDirectory(Path.Combine(home, "tmp")).FullName;
+            start.EnvironmentVariables["TEMP"] = temp;
+            start.EnvironmentVariables["TMP"] = temp;
             start.EnvironmentVariables["PATH"] = Path.Combine(app, @"node_modules\ffmpeg-static")
                 + ";" + Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0")
                 + ";" + start.EnvironmentVariables["PATH"];
